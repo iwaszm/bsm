@@ -1,3 +1,4 @@
+import { withPredictions, formatStopTime } from './stopTimes.js';
 import { translations, API_ENDPOINTS, PRODUCT_COLORS, DARK_TILES, LIGHT_TILES } from './constants.js';
 import { cleanName, escapeHtml, getBoundingBox } from './utils.js';
 import { createUiHandlers } from './ui.js';
@@ -560,32 +561,22 @@ import { shouldShowHistory, formatHistory, effective } from './poststadionHistor
             }
         };
 
-        const getStopPlannedTime = (stop) => {
-          return stop.plannedArrival || stop.plannedDeparture || stop.arrival || stop.departure || null;
-        };
-
-        const getStopDelaySec = (stop) => {
-          if (typeof stop.arrivalDelay === 'number') return stop.arrivalDelay;
-          if (typeof stop.departureDelay === 'number') return stop.departureDelay;
-
-          const planned = stop.plannedArrival || stop.plannedDeparture;
-          const realtime = stop.arrival || stop.departure;
-          if (planned && realtime) {
-            return Math.round((new Date(realtime) - new Date(planned)) / 1000);
-          }
-          return 0;
-        };
-
-        const formatPlannedWithDelay = (stop) => {
-          const planned = getStopPlannedTime(stop);
-          if (!planned) return '';
-          const abs = formatAbsTime(planned);
-          const d = getStopDelaySec(stop);
-          if (!d) return abs;
-          const min = Math.round(d / 60);
-          const sign = min > 0 ? '+' : '';
-          return `${abs} ${sign}${min}`;
-        };
+        const formatPlannedWithDelay = stop => formatStopTime(stop, formatAbsTime);
+        const selectedDeparture = computed(() => departuresRaw.value.find(d =>
+          d.tripId === expandedTripId.value && !d.cancelled && d.liveTrip));
+        const tripPredictions = ref(null);
+        watch(selectedDeparture, async (dep, previous, onCleanup) => {
+          if (!dep || dep.tripId !== previous?.tripId) tripPredictions.value = null;
+          if (!dep) return;
+          let active = true;
+          onCleanup(() => { active = false; });
+          try {
+            const res = await axios.get(apiBase.value + '/stop-times', {
+              params: { provider: dep.liveTrip.provider, id: dep.liveTrip.id }
+            });
+            if (active && res.data?.stops) tripPredictions.value = res.data;
+          } catch { /* The GTFS schedule remains visible. */ }
+        });
 
         const isWatchedStop = (stopId) => {
           return !!(
@@ -595,7 +586,8 @@ import { shouldShowHistory, formatHistory, effective } from './poststadionHistor
         };
 
         const stopoverDisplayStops = computed(() => {
-          const list = currentTripStopovers.value || [];
+          const list = withPredictions(currentTripStopovers.value, tripPredictions.value,
+            selectedDeparture.value, Math.floor(now.value.getTime()/1000));
           if (list.length === 0) return [];
 
           // find last passed stop (by realtime or planned)

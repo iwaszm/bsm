@@ -505,7 +505,7 @@
     .stopover-container { background-color: rgba(0, 0, 0, 0.2); padding: 8px 12px; border-top: 1px solid rgba(255, 255, 255, 0.05); }
     body.light-mode .stopover-container { background-color: rgba(0, 0, 0, 0.03); border-top: 1px solid rgba(0, 0, 0, 0.05); }
     .stopover-item { display: flex; align-items: center; padding: 3px 0; min-width: 0; }
-    .stopover-time { font-family: 'Red Hat Mono', monospace; font-feature-settings: "tnum"; width: 70px; font-size: 11px; color: var(--text-muted); flex-shrink: 0; }
+    .stopover-time { font-family: 'Red Hat Mono', monospace; font-feature-settings: "tnum"; width: 14.5ch; white-space: nowrap; font-size: 11px; color: var(--text-muted); flex-shrink: 0; }
     .stopover-node { width: 6px; height: 6px; border-radius: 50%; background-color: #aaa; margin: 0 10px; flex-shrink: 0; }
     .stopover-node.node-future { background-color: #555; }
     /* next stop (blinking) should stay bright even if it is future */
@@ -1176,7 +1176,6 @@
           </div>
 
           <div v-if="expandedTripId === dep.tripId" class="stopover-container">
-             <small v-if="!dep.cancelled" class="px-2">{{currentLang==='de'?'Fahrplan · ohne Echtzeit':'Scheduled stops'}}</small>
              <div v-if="dep.cancelled" class="text-center text-danger py-2">
                  <i class="fas fa-ban me-2"></i>{{ t.cancelledMsg }}
              </div>

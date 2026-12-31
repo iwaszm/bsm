@@ -24,7 +24,7 @@ export async function departures(sid,duration,now,issues=[]){
   return null
 }
 
-export function match(rows,sid,source){
+export function match(rows,sid,source,refs){
   const updates={},ambiguous=new Set(),groups=new Map()
   const key=(line,product,planned)=>[norm(line),product,planned].join('|')
   for(const r of rows){
@@ -51,7 +51,8 @@ export function match(rows,sid,source){
     const predicted=Number.isFinite(d.delay)||['calculated','prognosed'].includes(d.prognosisType)
     const when=seconds(d.when)
     if(!cancel&&(!predicted||!Number.isFinite(when)))continue
-    if(updates[k]){delete updates[k];ambiguous.add(k);continue}
+    if(updates[k]){delete updates[k];refs?.delete(k);ambiguous.add(k);continue}
+    if(refs&&d.tripId)refs.set(k,{provider:source.host===hosts[0]?'vbb':'bvg',id:d.tripId})
     updates[k]=[source.at,cancel?null:when-t,cancel?null:when,cancel?1:0]
   }
   return updates

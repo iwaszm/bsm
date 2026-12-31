@@ -1,3 +1,4 @@
+import {stopTimes} from './stopTimes.js'
 import {departures,match,scheduleRows} from './community.js'
 import {asset,collect,live,histories,sites,community,table} from './data.js'
 import {calendarDays,events,start,today,shift} from './core.js'
@@ -22,16 +23,17 @@ export async function board(env,sid,now,duration,issues=[]){
   const [shard,cal,routes]=await Promise.all([asset(env,'board'+(Number(sid)%512)),asset(env,'calendar'),asset(env,'routes')])
   if(!shard[sid])return []
   const days=calendarDays(cal,now)
+  const refs=new Map()
   let rt,source
   if(community(env)){
     const clock=()=>Math.floor(Date.now()/1000)
     source=await departures(sid,Math.max(60,Math.ceil(duration/60)*60),clock,issues)
     now=clock()
-    rt=match(scheduleRows(shard[sid],days,routes,now,duration*60),sid,source)
+    rt=match(scheduleRows(shard[sid],days,routes,now,duration*60),sid,source,refs)
   }else rt=await live(env,sid,now)
   const rows=events(shard[sid],days,routes,rt,now,duration*60)
   try{await histories(env,sid,rows)}catch(e){console.error('history',e.message)}
-  return rows.map(r=>({tripId:r.key,plannedWhen:iso(r.planned),when:iso(r.when),direction:r.head,platform:r.platform,
+  return rows.map(r=>({tripId:r.key,liveTrip:refs.get(r.key+'_'+r.seq),plannedWhen:iso(r.planned),when:iso(r.when),direction:r.head,platform:r.platform,
     line:{name:r.line,product:r.product},delay:r.delay,cancelled:r.status==='cancelled',measured:r.measured,source:r.measured?(source?.host||"gtfs-rt"):"schedule",
     poststadionHistory:r.history?{...r.history,expiresAt:(now+300)*1000}:null}))
 }
@@ -66,6 +68,7 @@ async function handle(request,env){
   const url=new URL(request.url),q=url.searchParams,path=url.pathname.replace(/^\/api\//,'/')
   if(request.method!=='GET')return json({},405)
   const now=Math.floor(Date.now()/1000)
+  if(path==='/stop-times')return json(await stopTimes(q.get('provider'),q.get('id')))
   if(path==='/version')return env.ASSETS.fetch('https://static.local/version.json')
   if(path==='/health'){
     const h=await env.DB.prepare(`SELECT day,polls,errors,last_ok,feed_at,trips,updates,last_error FROM ${table(env,"health")} ORDER BY day DESC LIMIT 1`).first()
