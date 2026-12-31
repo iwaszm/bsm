@@ -16,9 +16,11 @@ Für den 4. bis 8. Januar 2027 wurden zwischen 06 und 20 Uhr pro Tag, Linie und 
 
 In Mitte dient Poststadion mit 123 und 142 als Vergleich zum bisherigen System. Für die zwölf Stationen ergeben sich 5.440 Abfahrten im Prüffenster. Der Messpunkt Wirmerzeile auf der Linie 123 wird getrennt von Poststadion gezählt.
 
+Seit dem 31.12.2026 ersetzt Sonnenscheinpfad (283) den Pilotstandort S Lichtenrade (743). In beiden Richtungen lagen Prognosen vor. 370 von 410 Abfahrtsabständen im Prüffenster betragen genau 20 Minuten. Die Tagesabfrage mit explizitem Datum enthält auch ausgeschiedene Standorte innerhalb der Aufbewahrungsfrist.
+
 ## Beobachtung und Auswertung
 
-Jede Minute prüft der Dienst anhand des GTFS-Fahrplans, welche der zwölf Haltestellen eine ausgewählte Abfahrt zwischen zehn Minuten vor und zwei Minuten nach dem Abruf haben. Nur für diese Haltestellen werden Tafeln abgefragt. Für S Lichtenrade wird die Stationsgruppe 900074201 verwendet. Der Vergleich nutzt Linie, Verkehrsmittel, Sollzeit und Steig oder Richtung. Mehrdeutige Treffer werden verworfen. Große Knoten können das Limit von 100 Ergebnissen überschreiten.
+Jede Minute prüft der Dienst anhand des GTFS-Fahrplans, welche der zwölf Haltestellen eine ausgewählte Abfahrt zwischen zehn Minuten vor und zwei Minuten nach dem Abruf haben. Nur für diese Haltestellen werden Tafeln abgefragt. Der Vergleich nutzt Linie, Verkehrsmittel, Sollzeit und Steig oder Richtung. Mehrdeutige Treffer werden verworfen. Große Knoten können das Limit von 100 Ergebnissen überschreiten.
 
 Die Zeit realtimeDataUpdatedAt gilt für die gesamte Tafel. Nur Tafeln mit einem Alter von höchstens 90 Sekunden kommen infrage. Das Alter einzelner Fahrzeugmessungen bleibt unbekannt. Fehlende Prognosen gelten nicht als pünktlich. Die letzte gültige Prognose belegt keine tatsächliche Abfahrt.
 

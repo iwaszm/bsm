@@ -99,3 +99,13 @@ test('community collector saves only its own near-stop samples, without R2',asyn
   assert.equal(db.prepare("select count(*) n from community_observation where status='live' and station='900002256' and delay=0").get().n,1)
   assert.equal(db.prepare("select polls from community_health").get().polls,2)
 })
+
+test('pilot assets and district list agree after the 743 replacement',async()=>{
+ const pilot=await asset(env,'pilot')
+ assert.deepEqual(Object.keys(pilot).sort(),Object.keys(sites).sort())
+ assert.equal(pilot['900074701'],undefined)
+ assert.deepEqual(sites['900067458'].lines,['283'])
+ const routes=await asset(env,'routes')
+ assert.ok(pilot['900067458'].every(row=>routes[row[5]][0]==='283'))
+ assert.equal(new Set(pilot['900067458'].map(row=>row[7])).size,2)
+})

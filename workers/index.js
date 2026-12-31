@@ -95,10 +95,11 @@ async function handle(request,env){
   }
   if(path==='/quality'){
     const day=q.get('day')||today(now)
-    return json((await env.DB.prepare(`SELECT q.*,COUNT(o.trip) observed,SUM(CASE WHEN o.status='live' THEN 1 ELSE 0 END) live,
+    const rows=(await env.DB.prepare(`SELECT q.*,COUNT(o.trip) observed,SUM(CASE WHEN o.status='live' THEN 1 ELSE 0 END) live,
       SUM(CASE WHEN o.status='stale' THEN 1 ELSE 0 END) stale,SUM(CASE WHEN o.status='cancelled' THEN 1 ELSE 0 END) cancelled
       FROM quality q LEFT JOIN ${table(env,"observation")} o ON q.day=o.day AND q.station=o.station AND q.line=o.line AND q.direction=o.direction
-      WHERE q.day=? GROUP BY q.station,q.line,q.direction`).bind(day).all()).results)
+      WHERE q.day=? GROUP BY q.station,q.line,q.direction`).bind(day).all()).results
+    return json(q.has("day")?rows:rows.filter(r=>sites[r.station]?.lines.includes(r.line)))
   }
   if(['/pilot','/locations','/locations/nearby'].includes(path))return locations(env,path,q)
   const s=path.match(/^\/stops\/(\d{9})\/departures$/)
