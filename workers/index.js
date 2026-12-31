@@ -18,14 +18,14 @@ async function locations(env,path,q){
   return json(list.filter(s=>fold(s.name).includes(key)||s.id===key)
     .sort((a,b)=>Number(b.id===key)-Number(a.id===key)||Object.keys(b.products).length-Object.keys(a.products).length||fold(a.name).indexOf(key)-fold(b.name).indexOf(key)||a.name.length-b.name.length).slice(0,10))
 }
-export async function board(env,sid,now,duration){
+export async function board(env,sid,now,duration,issues=[]){
   const [shard,cal,routes]=await Promise.all([asset(env,'board'+(Number(sid)%512)),asset(env,'calendar'),asset(env,'routes')])
   if(!shard[sid])return []
   const days=calendarDays(cal,now)
   let rt,source
   if(community(env)){
     const clock=()=>Math.floor(Date.now()/1000)
-    source=await departures(sid,Math.max(60,Math.ceil(duration/60)*60),clock)
+    source=await departures(sid,Math.max(60,Math.ceil(duration/60)*60),clock,issues)
     now=clock()
     rt=match(scheduleRows(shard[sid],days,routes,now,duration*60),sid,source)
   }else rt=await live(env,sid,now)
@@ -80,7 +80,11 @@ async function handle(request,env){
   }
   if(['/pilot','/locations','/locations/nearby'].includes(path))return locations(env,path,q)
   const s=path.match(/^\/stops\/(\d{9})\/departures$/)
-  if(s)return json({departures:await board(env,s[1],now,Math.min(180,Math.max(1,Number(q.get('duration'))||60)))})
+  if(s){
+    const issues=[]
+    const departures=await board(env,s[1],now,Math.min(180,Math.max(1,Number(q.get('duration'))||60)),issues)
+    return json({departures,issues})
+  }
   const t=path.match(/^\/trips\/(\d{8})_(\d{1,15})$/)
   if(t)return trip(env,t[1],t[2])
   if(path==='/radar'||path.startsWith('/radar-trip/'))return radar(path,q)

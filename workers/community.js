@@ -6,19 +6,20 @@ const hosts=['v6.vbb.transport.rest','v6.bvg.transport.rest']
 const norm=s=>String(s||'').toLowerCase().replace(/^berlin,\s*/,'').split(/ via | über /)[0].replace(/[^a-z0-9äöüß]/g,'')
 const seconds=s=>Date.parse(s)/1000
 
-export async function departures(sid,duration,now){
+export async function departures(sid,duration,now,issues=[]){
   // Identical requests share the same short-lived edge cache.
   for(const host of hosts){
     try{
       const url='https://'+host+'/stops/'+(ids[sid]||sid)+'/departures?duration='+duration+'&results=100&remarks=false&pretty=false'
-      const res=await fetch(url,{signal:AbortSignal.timeout(4500),redirect:'error',
+      const res=await fetch(url,{signal:AbortSignal.timeout(4500),redirect:'manual',headers:{'User-Agent':'BerlinStationMonitor/1 (+https://github.com/iwaszm/bsm)','Accept':'application/json'},
         cf:{cacheEverything:true,cacheTtlByStatus:{'200-299':20,'400-599':0}}})
-      if(!res.ok)continue
+      if(!res.ok){issues.push(host+':'+res.status);continue}
       const body=await res.json()
       const at=Number(body.realtimeDataUpdatedAt)
-      if(!Array.isArray(body.departures)||!body.departures.length||!fresh(at,now()))continue
+      if(!Array.isArray(body.departures)||!body.departures.length){issues.push(host+':empty');continue}
+      if(!fresh(at,now())){issues.push(host+':age='+String(now()-at));continue}
       return {at,items:body.departures,host}
-    }catch{/* Fall back to the other community endpoint, then to GTFS. */}
+    }catch(e){issues.push(host+':'+e.name)}
   }
   return null
 }
@@ -61,7 +62,7 @@ export function scheduleRows(board,days,routes,now,window){
 }
 
 export async function stationFeed(pilot,days,routes,now,clock){
-  const byStop={},times=[]
+  const byStop={},times=[],issues=[]
   let requests=0,updates=0
   const queue=Object.entries(pilot)
   async function next(){
@@ -70,7 +71,7 @@ export async function stationFeed(pilot,days,routes,now,clock){
       const rows=scheduleRows(board,days,routes,now,120)
       if(!rows.some(r=>r.planned>=now-600&&r.planned<=now+120))continue
       requests++
-      const source=await departures(sid,60,clock)
+      const source=await departures(sid,60,clock,issues)
       if(!source)continue
       times.push(source.at)
       byStop[sid]=match(rows,sid,source)
@@ -78,5 +79,5 @@ export async function stationFeed(pilot,days,routes,now,clock){
     }
   }
   await Promise.all(Array.from({length:4},next))
-  return {byStop,cancelled:{},trips:requests,updates,at:times.length?Math.min(...times):null,failed:requests-times.length}
+  return {issues:[...new Set(issues)].slice(0,4).join(','),byStop,cancelled:{},trips:requests,updates,at:times.length?Math.min(...times):null,failed:requests-times.length}
 }

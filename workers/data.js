@@ -70,7 +70,7 @@ export async function collect(env,now=Math.floor(Date.now()/1000),clock=()=>Math
       feed=await stationFeed(pilot,calendarDays(cal,now),routes,now,clock)
       now=clock()
       await sample(env,feed,now)
-      if(feed.failed)error=feed.failed+' community station requests failed'
+      if(feed.failed)error=feed.failed+' stations failed '+feed.issues
     }else{
       const res=await fetch('https://production.gtfsrt.vbb.de/data',{headers:{'User-Agent':'BerlinStationMonitor/1 (+https://github.com/iwaszm/bsm)','Accept-Encoding':'gzip'},signal:AbortSignal.timeout(20000)})
       if(!res.ok)throw Error('VBB '+res.status)
