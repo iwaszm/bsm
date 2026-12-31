@@ -24,7 +24,7 @@ export function calendarDays(cal,now) {
   })
 }
 export const fresh=(at,now)=>Number.isFinite(at)&&at>0&&now>=at&&now-at<=90
-export const near=(when,now)=>when>=now-60&&when<=now+120
+export const near=(when,now)=>when>=now-120&&when<=now+120
 export function estimate(day,values){
   const dates=[shift(day,weekday(day)===1?-2:-1),... [7,14,21,28].map(n=>shift(day,-n))]
   let count=0,total=0,weight=0
@@ -35,7 +35,7 @@ export function estimate(day,values){
   }
   return count<2?null:{sampleCount:count,averageDelayMin:total/weight/60}
 }
-export function events(board,days,routes,rt,now,windowSec) {
+export function events(board,days,routes,rt,now,windowSec,lookback=60) {
   const rows=[]
   for(const {day,base,services} of days){
     for(const [sec,service,trip,seq,stop,route,head,direction,platform] of board){
@@ -52,9 +52,9 @@ export function events(board,days,routes,rt,now,windowSec) {
       const usable=fresh(measured,now)&&compatible&&!cancel
       const delay=usable?(timestamp!=null?timestamp-planned:delta):null
       const when=planned+(delay??0)
-      if(when<now-60||when>now+windowSec)continue
+      if(when<now-lookback||when>now+windowSec)continue
       const [line,product]=routes[route]
-      rows.push({day,trip,seq,planned,minute:Math.floor(sec/60),key,head,direction,platform,line,product,measured,delay,when,
+      rows.push({stop,day,trip,seq,planned,minute:Math.floor(sec/60),key,head,direction,platform,line,product,measured,delay,when,
         status:cancel?'cancelled':!compatible?'mismatch':delay!=null?'live':measured?'stale':'missing'})
     }
   }

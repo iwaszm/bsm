@@ -82,3 +82,20 @@ if(process.env.SNAPSHOT)test('end to end collection with gzip and D1',async t=>{
   assert.equal(objects.size,9)
   assert.equal(db.prepare('select last_ok from health').get().last_ok,1798649490)
 })
+
+test('community collector saves only its own near-stop samples, without R2',async t=>{
+  db.exec(await readFile('db/community.sql','utf8'))
+  const day=start('20270105'),morning=day+28800
+  const dep=(await board(env,'900002256',morning,60)).find(d=>d.line.name==='142')
+  const now=Date.parse(dep.plannedWhen)/1000
+  t.mock.method(globalThis,'fetch',async url=>{
+    assert.ok(url.includes('transport.rest'))
+    return Response.json({realtimeDataUpdatedAt:now-10,departures:[{...dep,
+      stop:{station:{id:'900002256'}},when:dep.plannedWhen,delay:0}]})
+  })
+  const local={...env,REALTIME_SOURCE:'community'}
+  await collect(local,now,()=>now)
+  await collect(local,now,()=>now)
+  assert.equal(db.prepare("select count(*) n from community_observation where status='live' and station='900002256' and delay=0").get().n,1)
+  assert.equal(db.prepare("select polls from community_health").get().polls,2)
+})

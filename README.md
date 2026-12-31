@@ -4,7 +4,7 @@
 
 Wie verlässlich ist die nächste Abfahrt, wenn der Bus nur alle 20 Minuten kommt? Die mobile Web-App zeigt Planzeiten für Bus, Tram, U-Bahn, S-Bahn und Regionalverkehr an Berliner Haltestellen. Unter **12 Bezirke** lässt sich je ein ausgewählter Halt direkt öffnen. Favoriten bleiben im Browser.
 
-**Live** kennzeichnet eine höchstens 90 Sekunden alte Fahrtmessung. **Nur Fahrplan** bedeutet, dass es keine verwertbare aktuelle Abweichung gibt. **Ø** kennzeichnet den historischen Vergleich für eine ausgewählte Buslinie. Dieser Wert ersetzt nie die Planzeit. Die Anzeige ist keine Garantie für eine spätere Abfahrt. Das unabhängige Radar nutzt einen anderen Dienst.
+**Live** kennzeichnet eine Prognose aus einer höchstens 90 Sekunden alten Abfahrtstafel von transport.rest. Die Messzeit des einzelnen Fahrzeugs ist unbekannt. **Nur Fahrplan** bedeutet, dass es keine verwertbare aktuelle Abweichung gibt. **Ø** kennzeichnet den historischen Vergleich für eine ausgewählte Buslinie. Dieser Wert ersetzt nie die Planzeit. Die Anzeige ist keine Garantie für eine spätere Abfahrt. Das unabhängige Radar nutzt einen anderen Dienst.
 
 ## Reproduzieren
 
@@ -15,6 +15,7 @@ npm ci
 python tools/update.py
 npm test
 npx wrangler d1 execute bsm-berlin26-history --local --file=db/schema.sql
+npx wrangler d1 execute bsm-berlin26-history --local --file=db/community.sql
 npm run dev -- --test-scheduled
 ```
 
@@ -29,6 +30,6 @@ Der Worker stellt die API lokal unter Port 8787 bereit. In einer zweiten Konsole
 
 ## Herkunft und Lizenz
 
-Die mobile Oberfläche, die Kartenansicht, Favoriten und die Idee der gewichteten historischen Abweichung stammen aus [BerlinStationMonitor](https://github.com/iwaszm/BerlinStationMonitor) von iwaszm. Grundlage war der lokale Entwicklungsstand bei Commit 9aa54624d81116dfd561e13a7cab29f4bcf6accb einschließlich lokaler Änderungen. Für diesen Beitrag neu entwickelt wurden die GTFS-Aufbereitung, die Verknüpfung mit dem VBB-Echtzeitfeed, die Auswahl nach Bezirken, die Erfassung an zwölf Haltestellen und die getrennte Darstellung der Messqualität.
+Die mobile Oberfläche, die Kartenansicht, Favoriten und die Idee der gewichteten historischen Abweichung stammen aus [BerlinStationMonitor](https://github.com/iwaszm/BerlinStationMonitor) von iwaszm. Grundlage war der lokale Entwicklungsstand bei Commit 9aa54624d81116dfd561e13a7cab29f4bcf6accb einschließlich lokaler Änderungen. Für diesen Beitrag neu entwickelt wurden die GTFS-Aufbereitung, die Verknüpfung mit den Abfahrtstafeln von transport.rest, die Auswahl nach Bezirken, die Erfassung an zwölf Haltestellen und die getrennte Darstellung der Messqualität.
 
 Software unter [MIT](LICENSE). Eigene Texte und Darstellungen unter [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Für Fremddaten und Bibliotheken gelten die jeweiligen Bedingungen. Keine offizielle Anwendung des VBB oder der BVG.

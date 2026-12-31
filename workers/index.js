@@ -1,4 +1,5 @@
-import {asset,collect,live,histories,sites} from './data.js'
+import {departures,match,scheduleRows} from './community.js'
+import {asset,collect,live,histories,sites,community,table} from './data.js'
 import {calendarDays,events,start,today,shift} from './core.js'
 const json=(obj,status=200)=>Response.json(obj,{status,headers:{'cache-control':'no-store','access-control-allow-origin':'*'}})
 const iso=sec=>new Date(sec*1000).toISOString()
@@ -18,11 +19,20 @@ async function locations(env,path,q){
     .sort((a,b)=>Number(b.id===key)-Number(a.id===key)||Object.keys(b.products).length-Object.keys(a.products).length||fold(a.name).indexOf(key)-fold(b.name).indexOf(key)||a.name.length-b.name.length).slice(0,10))
 }
 export async function board(env,sid,now,duration){
-  const [shard,cal,routes,rt]=await Promise.all([asset(env,'board'+(Number(sid)%512)),asset(env,'calendar'),asset(env,'routes'),live(env,sid,now)])
-  const rows=events(shard[sid]||[],calendarDays(cal,now),routes,rt,now,duration*60)
+  const [shard,cal,routes]=await Promise.all([asset(env,'board'+(Number(sid)%512)),asset(env,'calendar'),asset(env,'routes')])
+  if(!shard[sid])return []
+  const days=calendarDays(cal,now)
+  let rt,source
+  if(community(env)){
+    const clock=()=>Math.floor(Date.now()/1000)
+    source=await departures(sid,Math.max(60,Math.ceil(duration/60)*60),clock)
+    now=clock()
+    rt=match(scheduleRows(shard[sid],days,routes,now,duration*60),sid,source)
+  }else rt=await live(env,sid,now)
+  const rows=events(shard[sid],days,routes,rt,now,duration*60)
   try{await histories(env,sid,rows)}catch(e){console.error('history',e.message)}
   return rows.map(r=>({tripId:r.key,plannedWhen:iso(r.planned),when:iso(r.when),direction:r.head,platform:r.platform,
-    line:{name:r.line,product:r.product},delay:r.delay,cancelled:r.status==='cancelled',measured:r.measured,
+    line:{name:r.line,product:r.product},delay:r.delay,cancelled:r.status==='cancelled',measured:r.measured,source:r.measured?(source?.host||"gtfs-rt"):"schedule",
     poststadionHistory:r.history?{...r.history,expiresAt:(now+300)*1000}:null}))
 }
 async function trip(env,day,tid){
@@ -58,14 +68,14 @@ async function handle(request,env){
   const now=Math.floor(Date.now()/1000)
   if(path==='/version')return env.ASSETS.fetch('https://static.local/version.json')
   if(path==='/health'){
-    const h=await env.DB.prepare('SELECT day,polls,errors,last_ok,feed_at,trips,updates FROM health ORDER BY day DESC LIMIT 1').first()
-    return json({time:now,collector:h,sites:Object.keys(sites).length})
+    const h=await env.DB.prepare(`SELECT day,polls,errors,last_ok,feed_at,trips,updates,last_error FROM ${table(env,"health")} ORDER BY day DESC LIMIT 1`).first()
+    return json({time:now,source:community(env)?"transport.rest":"gtfs-rt",collector:h,sites:Object.keys(sites).length})
   }
   if(path==='/quality'){
     const day=q.get('day')||today(now)
     return json((await env.DB.prepare(`SELECT q.*,COUNT(o.trip) observed,SUM(CASE WHEN o.status='live' THEN 1 ELSE 0 END) live,
       SUM(CASE WHEN o.status='stale' THEN 1 ELSE 0 END) stale,SUM(CASE WHEN o.status='cancelled' THEN 1 ELSE 0 END) cancelled
-      FROM quality q LEFT JOIN observation o ON q.day=o.day AND q.station=o.station AND q.line=o.line AND q.direction=o.direction
+      FROM quality q LEFT JOIN ${table(env,"observation")} o ON q.day=o.day AND q.station=o.station AND q.line=o.line AND q.direction=o.direction
       WHERE q.day=? GROUP BY q.station,q.line,q.direction`).bind(day).all()).results)
   }
   if(['/pilot','/locations','/locations/nearby'].includes(path))return locations(env,path,q)

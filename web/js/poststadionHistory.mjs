@@ -1,9 +1,9 @@
 // Independent of the refresh interval: expire each trip on the UI clock.
 export function effective(dep,ms){
-  if(dep.cancelled||dep.delay==null)return dep;
+  if(!dep.cancelled&&dep.delay==null)return dep;
   const age=Math.floor(ms/1000)-dep.measured;
   if(dep.measured && age>=0 && age<=90)return dep;
-  return {...dep,when:dep.plannedWhen,delay:null};
+  return {...dep,cancelled:false,when:dep.plannedWhen,delay:null};
 }
 export function shouldShowHistory(dep,ms=Date.now()){
   const entry=dep.poststadionHistory;

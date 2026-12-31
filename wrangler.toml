@@ -2,6 +2,8 @@ name = "bsm-berlin26"
 main = "workers/index.js"
 compatibility_date = "2026-01-15"
 workers_dev = true
+[vars]
+REALTIME_SOURCE = "community"
 [assets]
 directory = "./assets"
 binding = "ASSETS"
