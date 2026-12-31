@@ -9,6 +9,7 @@ try {
  await p.goto(process.env.URL||'https://bsm-berlin26.vercel.app',{waitUntil:'domcontentloaded',timeout:45000})
  try {
  await p.locator('.stops-dashboard-item .stops-name').nth(11).waitFor()
+ if(await p.locator('.stops-dashboard-item').count()!==12)throw Error('wrong pilot count')
  await p.screenshot({path:'reports/home.png'})
  await p.locator('.stops-dashboard-item .star-btn').first().click()
  await p.getByRole('button',{name:'Favoriten',exact:true}).click()
@@ -27,6 +28,7 @@ try {
  await p.screenshot({path:'reports/map.png'})
  await p.locator('.main-search-row input').fill('Alexanderplatz')
  await p.locator('.search-dropdown .search-item').first().click()
+ await p.waitForFunction(()=>document.querySelector('.main-search-row input').value.includes('Alexanderplatz'))
  await p.locator('.bus-card').first().waitFor()
  console.log('search',await p.locator('.main-search-row input').inputValue())
  }finally{

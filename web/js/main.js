@@ -844,7 +844,10 @@ import { shouldShowHistory, formatHistory, effective } from './poststadionHistor
         const isGeoEnabled = stations.isGeoEnabled;
         const refreshNearby = stations.refreshNearby;
 
-        const selectStation = stations.selectStation;
+        const selectStation = station => {
+          if(infoState.value===0) infoState.value=1;
+          stations.selectStation(station);
+        };
         const setStation = stations.setStation;
         const clearStation = stations.clearStation;
         const resetStations = stations.resetStations;
@@ -1054,7 +1057,7 @@ import { shouldShowHistory, formatHistory, effective } from './poststadionHistor
             radarInterval=-1;
             const key=departureCacheKey();
             fetchRadar().finally(() => {
-                if(key!==departureCacheKey()){ radarInterval=null;return; }
+                if(key!==departureCacheKey())return;
                 const delay = radarFailureCount >= 3 ? 120000 : (radarFailureCount >= 1 ? 60000 : 30000);
                 radarInterval = setTimeout(startRadarLoop, delay);
             });

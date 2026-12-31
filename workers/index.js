@@ -15,7 +15,7 @@ async function locations(env,path,q){
   }
   const key=fold(q.get('query')||'')
   return json(list.filter(s=>fold(s.name).includes(key)||s.id===key)
-    .sort((a,b)=>fold(a.name).indexOf(key)-fold(b.name).indexOf(key)||a.name.length-b.name.length).slice(0,10))
+    .sort((a,b)=>Number(b.id===key)-Number(a.id===key)||Object.keys(b.products).length-Object.keys(a.products).length||fold(a.name).indexOf(key)-fold(b.name).indexOf(key)||a.name.length-b.name.length).slice(0,10))
 }
 export async function board(env,sid,now,duration){
   const [shard,cal,routes,rt]=await Promise.all([asset(env,'board'+(Number(sid)%512)),asset(env,'calendar'),asset(env,'routes'),live(env,sid,now)])

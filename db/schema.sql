@@ -11,6 +11,6 @@ CREATE TABLE IF NOT EXISTS health(
  last_error TEXT
 );
 CREATE TABLE IF NOT EXISTS quality(
- day TEXT, station TEXT, line TEXT, direction TEXT, scheduled INTEGER, 
+ day TEXT, station TEXT, line TEXT, direction TEXT, scheduled INTEGER,
  PRIMARY KEY(day, station,line,direction)
 ) WITHOUT ROWID;
