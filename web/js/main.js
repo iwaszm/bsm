@@ -1,4 +1,5 @@
 import { withPredictions, formatStopTime } from './stopTimes.js';
+import { validPoint, makeTrack, sample, routePoints, projectRoute } from './motion.js';
 import { translations, API_ENDPOINTS, PRODUCT_COLORS, DARK_TILES, LIGHT_TILES } from './constants.js';
 import { cleanName, escapeHtml, getBoundingBox } from './utils.js';
 import { createUiHandlers } from './ui.js';
@@ -63,6 +64,8 @@ import { shouldShowHistory, formatHistory, effective } from './poststadionHistor
 
         const showMap = ref(true);
         const networkError = ref(false);
+        const offline = ref(!navigator.onLine);
+        const updateConnection = () => { offline.value = !navigator.onLine; };
 
         // Mobile: allow hiding the top time bar to maximize dashboard space
         const isTimebarHidden = ref(false); // default: time bar visible
@@ -187,15 +190,21 @@ import { shouldShowHistory, formatHistory, effective } from './poststadionHistor
 
         const infoState = ref(2); // UPDATED: Default to Full (2)
 
-        const lastRadarData = ref([]);
+
 
         let map, baseLayer;
         let routeLayer; // Layer for drawing vehicle routes
         let stationMarkers = [];
         let stationCircles = [];
-        let vehicleMarkers = {};
-        let vehicleTrails = {};
-        let vehiclePreviousPositions = {};
+        const vehiclesById = new Map();
+        let animationId, zooming = false;
+        let routeVersion = 0;
+        const selectedVehicle = ref(null);
+        const following = ref(false);
+        let activeRoute = null;
+        let lastProgressUpdate = 0;
+        watch(departuresRaw, styleVehicles);
+        const tripCache = new Map();
         let radarInterval;
         let radarFailureCount = 0;
         let clockTimer = null;
@@ -219,10 +228,8 @@ import { shouldShowHistory, formatHistory, effective } from './poststadionHistor
 
         watch(watchedStations, () => {
           startDeparturesLoop();
-          clearTimeout(radarInterval);
-          radarInterval=null;
-          if(radarAbortController) radarAbortController.abort();
-          if(map)updateVehicleMarkers([]);
+          stopRadar();
+          if (showMap.value && watchedStations.value.length) startRadarLoop();
         }, { deep: true });
 
 
@@ -300,6 +307,8 @@ import { shouldShowHistory, formatHistory, effective } from './poststadionHistor
         // ==============================
 
         onMounted(() => {
+          window.addEventListener('offline', updateConnection);
+          window.addEventListener('online', updateConnection);
           axios.get('/api/pilot').then(({data})=>{
             pilotStops.value=data;
             const requested=new URLSearchParams(location.search).get('station');
@@ -323,17 +332,18 @@ import { shouldShowHistory, formatHistory, effective } from './poststadionHistor
           routeLayer = L.layerGroup().addTo(map);
 
           // Clear route when clicking on map background
-          map.on('click', () => {
-              if (routeLayer) routeLayer.clearLayers();
-          });
-
-          map.on('zoomstart', () => {
-              document.querySelectorAll('.leaflet-marker-icon').forEach(el => { el.classList.add('no-transition'); });
-          });
+          map.on('click', clearRoute);
+          map.on('dragstart', () => { following.value = false; });
+          map.on('moveend resize', layoutLabels);
+          map.on('zoomstart', () => { zooming = true; });
           map.on('zoomend', () => {
-              setTimeout(() => {
-                  document.querySelectorAll('.leaflet-marker-icon').forEach(el => { el.classList.remove('no-transition'); });
-              }, 100);
+              zooming = false;
+              styleVehicles();
+              for (const state of vehiclesById.values()) {
+                  state.dirty = true;
+                  state.finished = false;
+              }
+              animateVehicles();
           });
 
           const resizeObserver = new ResizeObserver(() => {
@@ -357,7 +367,9 @@ import { shouldShowHistory, formatHistory, effective } from './poststadionHistor
         });
 
         onUnmounted(() => {
-          if (radarInterval) clearTimeout(radarInterval);
+          window.removeEventListener('offline', updateConnection);
+          window.removeEventListener('online', updateConnection);
+          stopRadar();
           if (autoRefreshTimer) clearTimeout(autoRefreshTimer);
           if (clockTimer) clearInterval(clockTimer);
         });
@@ -369,6 +381,8 @@ import { shouldShowHistory, formatHistory, effective } from './poststadionHistor
 
 
         const updateMapForStations = () => {
+            expandedTripId.value = null;
+            clearRoute();
             if (!map) return;
             stationMarkers.forEach(m => map.removeLayer(m));
             stationCircles.forEach(c => map.removeLayer(c));
@@ -387,8 +401,8 @@ import { shouldShowHistory, formatHistory, effective } from './poststadionHistor
 
                     const stationIcon = L.divIcon({
                         className: 'station-pos-marker',
-                        iconSize: [20, 20],
-                        iconAnchor: [10, 10],
+                        iconSize: [15, 15],
+                        iconAnchor: [7.5, 7.5],
                         popupAnchor: [0, -10]
                     });
 
@@ -401,7 +415,7 @@ import { shouldShowHistory, formatHistory, effective } from './poststadionHistor
                     stationMarkers.push(marker);
 
                     const circle = L.circle([lat, lon], {
-                        color: '#F0E400', fillColor: '#F0E400', fillOpacity: 0.08, radius: 2000, weight: 2, dashArray: '5, 10'
+                        color: '#F0E400', fill: false, opacity: .33, interactive: false, radius: 2000, weight: 1.5, dashArray: '5, 10'
                     }).addTo(map);
                     stationCircles.push(circle);
                 }
@@ -414,151 +428,192 @@ import { shouldShowHistory, formatHistory, effective } from './poststadionHistor
                  map.fitBounds(bounds, { padding: [50, 50] });
             }
 
-            if (radarInterval) clearTimeout(radarInterval);
-
-            for (let id in vehicleMarkers) { map.removeLayer(vehicleMarkers[id]); }
-            for (let id in vehicleTrails) { map.removeLayer(vehicleTrails[id]); }
-            if (routeLayer) routeLayer.clearLayers();
-            vehicleMarkers = {};
-            vehicleTrails = {};
-            vehiclePreviousPositions = {};
-            lastRadarData.value = [];
-            isRadarActive.value = false;
         };
 
-        const focusVehicle = (tripId) => {
-             if (!map) return;
-             const marker = vehicleMarkers[tripId];
-             if (marker) {
-                 map.setView(marker.getLatLng(), 16);
-                 marker.openPopup();
-             }
-        };
+        function clearRoute() {
+            routeVersion++;
+            activeRoute = null;
+            following.value = false;
+            selectedVehicle.value = null;
+            map?.closePopup();
+            styleVehicles();
+            routeLayer?.clearLayers();
+            return routeVersion;
+        }
+
+        function loadTrip(id, radar) {
+            const url = apiBase.value + (radar ? '/radar-trip/' : '/trips/') + encodeURIComponent(id);
+            const cached = tripCache.get(url);
+            if (cached && cached.until > Date.now()) return cached.promise;
+            const entry = {until: Date.now() + (radar ? 60000 : 300000)};
+            entry.promise = axios.get(url, {params:{polyline:true, stopovers:true}})
+                .then(res => res.data.trip)
+                .catch(error => {
+                    if (tripCache.get(url) === entry) tripCache.delete(url);
+                    throw error;
+                });
+            if (tripCache.size >= 32) tripCache.delete(tripCache.keys().next().value);
+            tripCache.set(url, entry);
+            return entry.promise;
+        }
 
         const toggleTrip = async (dep) => {
-          if (expandedTripId.value === dep.tripId) {
-              expandedTripId.value = null;
-              if (routeLayer) routeLayer.clearLayers(); // Clear route on collapse
-              return;
-          }
-
-          // Always clear previous route when switching
-          if (routeLayer) routeLayer.clearLayers();
-
-          expandedTripId.value = dep.tripId;
-
-          // Map interaction: skipped on mobile (<768px)
-
-
-          if(showMap.value) {
-             let p = dep.line.product;
-             if(p === 'nationalExpress' || p === 'national') p = 'express';
-             if(p === 'regionalExp') p = 'regional';
-             const color = productColors[p] || productColors.default;
-
-             showVehicleRoute(dep.tripId, color, false);
-          }
-
-          if (dep.cancelled) return;
-
-          stopoverLimit.value = 5;
-          isTripLoading.value = true;
-          try {
-            const res = await axios.get(`${apiBase.value}/trips/${encodeURIComponent(dep.tripId)}`, { params: { stopovers: true } });
-            const allStops = res.data.trip.stopovers || [];
-            // Keep full stopover list (we will slice based on vehicle progress in computed)
-            currentTripStopovers.value = allStops.filter(stop => stop && stop.stop && stop.stop.id);
-
-          } catch (e) { console.error(e); } finally { isTripLoading.value = false; }
+            const version = clearRoute();
+            const id = dep.tripId;
+            expandedTripId.value = expandedTripId.value === id ? null : id;
+            currentTripStopovers.value = [];
+            stopoverLimit.value = 5;
+            isTripLoading.value = false;
+            if (!expandedTripId.value || dep.cancelled) return;
+            isTripLoading.value = true;
+            try {
+                const trip = await loadTrip(id, false);
+                if (expandedTripId.value !== id) return;
+                currentTripStopovers.value = (trip.stopovers || []).filter(s => s?.stop?.id);
+                const product = dep.line.product.replace(/^regionalExp$/, 'regional').replace(/^national(Express)?$/, 'express');
+                drawRoute(trip, productColors[product] || productColors.default, version);
+            } catch (e) { console.warn('Trip unavailable', e); }
+            finally { if (expandedTripId.value === id) isTripLoading.value = false; }
         };
 
-        // --- New Feature: Show Vehicle Route on Map ---
-        const showVehicleRoute = async (tripId, color, fitToPolyline = false, radar = false) => {
-            if (!routeLayer) return;
-            routeLayer.clearLayers();
-
-            try {
-                // Fetch trip details with polyline
-                const res = await axios.get(`${apiBase.value}/${radar ? 'radar-trip' : 'trips'}/${encodeURIComponent(tripId)}`, {
-                    params: { polyline: true, stopovers: true }
-                });
-
-                const trip = res.data.trip;
-
-                // 1. Force Extract Polyline Coordinates (FORCE CONNECTION)
-                let lineCoords = [];
-
-                if (trip.polyline) {
-                    // Use Leaflet's GeoJSON utility to parse, then extract coords
-                    L.geoJSON(trip.polyline, {
-                        onEachFeature: function (feature, layer) {
-                            if (feature.geometry.type === 'LineString') {
-                                if (layer.getLatLngs) {
-                                    const latlngs = layer.getLatLngs();
-                                    latlngs.forEach(ll => lineCoords.push(ll));
-                                }
-                            } else if (feature.geometry.type === 'Point') {
-                                if (layer.getLatLng) {
-                                    lineCoords.push(layer.getLatLng());
-                                }
-                            }
-                        }
-                    });
-                }
-
-                // If GeoJSON didn't give us a line (e.g. malformed or missing), fallback to stops
-                if (lineCoords.length < 2 && trip.stopovers) {
-                     lineCoords = trip.stopovers
-                        .filter(s => s.stop && s.stop.location)
-                        .map(s => L.latLng(s.stop.location.latitude, s.stop.location.longitude));
-                }
-
-                // DRAW THE LINE (On Lower Pane)
-                if (lineCoords.length > 1) {
-                    const poly = L.polyline(lineCoords, {
-                        color: color,
-                        opacity: 0.8,
-                        weight: 5,
-                        lineCap: 'round',
-                        lineJoin: 'round',
-                        className: 'no-transition',
-                        pane: 'customRouteLinePane' // <--- LOWER Z-INDEX
-                    }).addTo(routeLayer);
-
-                    // NEW: Fit bounds if requested (e.g. vehicle not visible)
-                    if (fitToPolyline && map) {
-                        map.fitBounds(poly.getBounds(), { padding: [40, 40] });
-                    }
-                }
-
-                // 2. Draw Stops (On Higher Pane)
-                if (trip.stopovers) {
-                    trip.stopovers.forEach(stop => {
-                        if (!stop.stop || !stop.stop.location) return;
-                        const lat = stop.stop.location.latitude;
-                        const lon = stop.stop.location.longitude;
-
-                        L.circleMarker([lat, lon], {
-                            radius: 4,
-                            color: color,
-                            fillColor: isDarkMode.value ? '#222' : '#fff',
-                            fillOpacity: 1,
-                            weight: 2,
-                            className: 'no-transition',
-                            pane: 'customRouteStopsPane' // <--- HIGHER Z-INDEX
-                        }).bindTooltip(escapeHtml(cleanName(stop.stop.name)), {
-                            permanent: true,
-                            direction: 'auto',
-                            className: 'route-stop-label',
-                            offset: [5, 0],
-                            pane: 'customRouteStopsPane' // Ensure label is also on top
-                        }).addTo(routeLayer);
-                    });
-                }
-
-            } catch(e) {
-                console.warn("Failed to load vehicle route", e);
+        async function selectVehicle(id, color) {
+            const version = clearRoute();
+            selectedVehicle.value = id;
+            styleVehicles();
+            const state = vehiclesById.get(id);
+            const elapsed = performance.now() - state.track.start;
+            const preview = state.track.points.filter(p => p.t > elapsed)
+                .map(p => [p.latitude, p.longitude]);
+            if (preview.length) {
+                L.polyline([state.marker.getLatLng(), ...preview], {
+                    color, weight: 4, dashArray: '5 6', interactive: false,
+                    pane: 'customRouteLinePane'
+                }).addTo(routeLayer);
             }
+            try {
+                drawRoute(await loadTrip(id, true), color, version);
+            } catch (e) {
+                if (version === routeVersion) routeLayer.clearLayers();
+                console.warn('Route unavailable', e);
+            }
+        }
+
+        function drawRoute(trip, color, version) {
+            if (!showMap.value || !routeLayer || version !== routeVersion) return;
+            routeLayer.clearLayers();
+            const lineCoords = routePoints(trip);
+            const lineStyle = {pane:'customRouteLinePane', interactive:false, lineCap:'round', lineJoin:'round'};
+            const route = activeRoute = {line:lineCoords, stops:[], next:null};
+            if (lineCoords.length > 1) {
+                L.polyline(lineCoords, {...lineStyle, color:isDarkMode.value?'#fff':'#333', opacity:.45, weight:7}).addTo(routeLayer);
+                if (selectedVehicle.value) {
+                    L.polyline(lineCoords, {...lineStyle, color, weight:4, opacity:.4}).addTo(routeLayer);
+                }
+                route.ahead = L.polyline(lineCoords, {...lineStyle, color, weight:5, opacity:1}).addTo(routeLayer);
+            }
+            let start = 0;
+            for (const stop of trip.stopovers || []) {
+                const loc = stop?.stop?.location;
+                if (!validPoint(loc)) continue;
+                const {latitude:lat, longitude:lng} = loc;
+                const node = L.circleMarker([lat,lng], {
+                    radius:4, color, fillColor:'#fff', fillOpacity:1, weight:2, pane:'customRouteStopsPane'
+                }).addTo(routeLayer);
+                const name = cleanName(stop.stop.name);
+                node.bindTooltip(escapeHtml(name), {
+                    permanent:true, direction:'auto', className:'route-stop-label',
+                    offset:[6,0], pane:'customRouteStopsPane'
+                });
+                const projection = projectRoute(lineCoords,lat,lng,start);
+                if (projection) start = projection.index;
+                route.stops.push({node, index:start, watched:isWatchedStop(stop.stop.id), name,
+                    until:Date.parse(stop.departure || stop.arrival || getStopPlannedTime(stop))});
+            }
+            updateProgress();
+            layoutLabels();
+        }
+
+        function styleVehicles() {
+            if (!map) return;
+            const lines = new Set(departuresRaw.value.map(d => d.line?.name));
+            for (const s of watchedStations.value) for (const name of s.lines || []) lines.add(name);
+            const zoom = map.getZoom();
+            for (const [id,state] of vehiclesById) {
+                const el = state.marker.getElement();
+                const selected = id === selectedVehicle.value;
+                el.classList.toggle('numbered', lines.has(state.label) || zoom >= 16);
+                el.classList.toggle('nearby', zoom >= 15);
+                el.classList.toggle('selected', selected);
+                el.classList.toggle('muted', !!selectedVehicle.value && !selected);
+            }
+        }
+
+        function toggleFollow() {
+            following.value = !following.value;
+            const state = vehiclesById.get(selectedVehicle.value);
+            if (following.value && state) map.panTo(state.marker.getLatLng());
+        }
+
+        function updateProgress() {
+            const state = vehiclesById.get(selectedVehicle.value);
+            if (!state) return;
+            const pos = state.marker.getLatLng();
+            if (following.value && !zooming && map.latLngToContainerPoint(pos).distanceTo(map.getSize().divideBy(2))>12) {
+                map.panTo(pos, {animate:true, duration:.35});
+            }
+            const route = activeRoute;
+            if (!route?.ahead) return;
+            // Use the stop times to distinguish overlapping inbound and outbound sections.
+            const now = Date.now();
+            const n = route.stops.findIndex(s => s.until >= now);
+            let hit = n>0 ? projectRoute(route.line,pos.lat,pos.lng,route.stops[n-1].index,route.stops[n].index) : null;
+            if (!hit || hit.meters>45) hit = projectRoute(route.line,pos.lat,pos.lng);
+            if (!hit || hit.meters>120) {
+                route.ahead.setLatLngs(route.line);
+                hit = null;
+            } else {
+                route.ahead.setLatLngs([hit.point,...route.line.slice(Math.floor(hit.index)+1)]);
+            }
+            const next = hit && route.stops.find(s => s.index>hit.index+0.001);
+            if (route.next === next) return;
+            if (route.next) {
+                route.next.node.setRadius(4);
+                route.next.node.getElement()?.classList.remove('next-stop');
+            }
+            route.next = next;
+            if (next) {
+                next.node.setRadius(6);
+                next.node.getElement()?.classList.add('next-stop');
+            }
+            layoutLabels();
+        }
+
+        function layoutLabels() {
+            if (!activeRoute || zooming) return;
+            const view = map.getContainer().getBoundingClientRect();
+            const zoom = map.getZoom();
+            const occupied = Array.from(map.getContainer().querySelectorAll('.station-tooltip,.vehicle-popup,.vehicle-icon.selected,.vehicle-icon.numbered:not(.muted)'),
+                el => el.getBoundingClientRect());
+            const dots = Array.from(map.getContainer().querySelectorAll('.vehicle-icon:not(.numbered):not(.muted) .vehicle-marker'),
+                el => el.getBoundingClientRect());
+            const {stops,next} = activeRoute;
+            const labels = stops.map((s,i) => {
+                const el = s.node.getTooltip().getElement();
+                return {s,el,box:el.getBoundingClientRect(),priority:s===next?3:i===0||i===stops.length-1?2:1};
+            }).sort((a,b)=>b.priority-a.priority);
+            const gap = zoom>=16 ? 4 : zoom>=14 ? 14 : 32;
+            for (const {s,el,box:b,priority} of labels) {
+                const visible = (!s.watched || s===next) && (zoom>=13 || priority>1) &&
+                    b.left>view.left && b.right<view.right && b.top>view.top && b.bottom<view.bottom &&
+                    !occupied.some(r => b.left<r.right+gap && b.right>r.left-gap && b.top<r.bottom+gap && b.bottom>r.top-gap) &&
+                    !dots.some(r => b.left<r.right+3 && b.right>r.left-3 && b.top<r.bottom+3 && b.bottom>r.top-3);
+                el.style.visibility = visible ? 'visible' : 'hidden';
+                if (visible) occupied.push(b);
+            }
+        }
+
+        const getStopPlannedTime = (stop) => {
+          return stop.plannedArrival || stop.plannedDeparture || stop.arrival || stop.departure || null;
         };
 
         const formatPlannedWithDelay = stop => formatStopTime(stop, formatAbsTime);
@@ -728,7 +783,7 @@ import { shouldShowHistory, formatHistory, effective } from './poststadionHistor
             departuresFailureCount = 0;
             currentDeparturesCacheKey = cacheKey;
             saveDeparturesCache(allDeps, departuresLastUpdated.value);
-            if (!radarInterval) startRadarLoop();
+
           } catch (e) {
               if (sequence !== departuresRequestSequence || cacheKey !== departureCacheKey()) return;
               console.error(e);
@@ -856,22 +911,23 @@ import { shouldShowHistory, formatHistory, effective } from './poststadionHistor
                 if (!station.location) return Promise.resolve([]);
                 const { latitude, longitude } = station.location;
                 const bbox = getBoundingBox(latitude, longitude, 2.0);
+                const sent = performance.now();
                 return axios.get(`${apiBase.value}/radar`, {
                     params: {
                         north: bbox.north, west: bbox.west, south: bbox.south, east: bbox.east,
-                        results: 256, duration: 60, frames: 3, polylines: true
+                        results: 256, duration: 60, frames: 6, polylines: true
                     },
                     optionalHistory: true, signal: signal
                 }).then(res => {
-                    return Array.isArray(res.data) ? res.data : (res.data.movements || []);
-                }).catch(e => {
-                    if (axios.isCancel(e)) throw e;
-                    throw e;
+                    const rows = Array.isArray(res.data) ? res.data : (res.data.movements || []);
+                    const sampleTime = sent - (res.data.age || 0);
+                    return rows.map(v => ({...v, sampleTime}));
                 });
             });
 
             try {
                 const results = await Promise.all(fetchPromises);
+                if (signal.aborted) return;
                 const vehicleMap = new Map();
                 results.flat().forEach(v => {
                     if (v && v.tripId) {
@@ -882,176 +938,136 @@ import { shouldShowHistory, formatHistory, effective } from './poststadionHistor
                 isRadarActive.value = true;
                 radarError.value = false;
                 radarFailureCount = 0;
-                lastRadarData.value = combinedVehicles;
+
                 if (showMap.value) updateVehicleMarkers(combinedVehicles);
             } catch (e) {
-                if (axios.isCancel(e)) return;
+                if (signal.aborted || axios.isCancel(e)) return;
                 radarFailureCount += 1;
-                radarError.value = true; updateVehicleMarkers([]);
+                radarError.value = true;
+                if (radarFailureCount >= 2) updateVehicleMarkers([]);
                 console.warn("Radar update skipped/failed");
             }
         };
 
-        const isValidPosition = (point) => {
-            return point && typeof point.latitude === 'number' && typeof point.longitude === 'number';
-        };
-
-        const getLocationPoint = (value) => {
-            if (!value) return null;
-            if (isValidPosition(value)) return value;
-            if (isValidPosition(value.location)) return value.location;
-            return null;
-        };
-
-        const calculateBearing = (from, to) => {
-            if (!isValidPosition(from) || !isValidPosition(to)) return null;
-
-            const lat1 = from.latitude * Math.PI / 180;
-            const lat2 = to.latitude * Math.PI / 180;
-            const deltaLon = (to.longitude - from.longitude) * Math.PI / 180;
-            const y = Math.sin(deltaLon) * Math.cos(lat2);
-            const x = Math.cos(lat1) * Math.sin(lat2) -
-                Math.sin(lat1) * Math.cos(lat2) * Math.cos(deltaLon);
-
-            return (Math.atan2(y, x) * 180 / Math.PI + 360) % 360;
-        };
-
-        const getVehicleBearing = (tripId, currentPosition, frames) => {
-            if (Array.isArray(frames)) {
-                const validFrames = frames.filter(isValidPosition);
-                for (let i = validFrames.length - 1; i > 0; i--) {
-                    const from = validFrames[i - 1];
-                    const to = validFrames[i];
-                    if (L.latLng(from.latitude, from.longitude).distanceTo([to.latitude, to.longitude]) > 1) {
-                        return calculateBearing(from, to);
-                    }
+        function renderVehicle(state, now) {
+            const pos = sample(state.track, now);
+            const {marker, arrow, wrapper} = state;
+            if (pos.bearing !== state.bearing) {
+                arrow.hidden = pos.bearing === null;
+                if (!arrow.hidden) {
+                    const delta = ((pos.bearing - state.angle) % 360 + 540) % 360 - 180;
+                    state.angle += delta;
+                    arrow.style.transform = 'translate(-50%, -50%) rotate(' + state.angle + 'deg)';
                 }
-
-                const currentFrame = frames.find(frame => Number(frame && frame.t) === 0) || frames[0];
-                const frameOrigin = getLocationPoint(currentFrame && currentFrame.origin);
-                const frameDestination = getLocationPoint(currentFrame && currentFrame.destination);
-                if (
-                    frameOrigin &&
-                    frameDestination &&
-                    L.latLng(frameOrigin.latitude, frameOrigin.longitude).distanceTo([frameDestination.latitude, frameDestination.longitude]) > 1
-                ) {
-                    return calculateBearing(frameOrigin, frameDestination);
-                }
+                state.bearing = pos.bearing;
             }
+            const ll = L.latLng(pos.latitude, pos.longitude);
+            if (!state.dirty && marker.getLatLng().equals(ll, 1e-10)) return;
+            state.dirty = false;
+            marker.setLatLng(ll);
+            // Leaflet rounds the icon anchor to whole pixels. Retain the fraction inside it.
+            const point = map.project(ll);
+            wrapper.style.transform = 'translate(' + (point.x-Math.round(point.x)) + 'px,' +
+                (point.y-Math.round(point.y)) + 'px)';
+        }
 
-            const previousPosition = vehiclePreviousPositions[tripId];
-            if (
-                previousPosition &&
-                isValidPosition(currentPosition) &&
-                L.latLng(previousPosition.latitude, previousPosition.longitude).distanceTo([currentPosition.latitude, currentPosition.longitude]) > 1
-            ) {
-                return calculateBearing(previousPosition, currentPosition);
+        function animateVehicles() {
+            cancelAnimationFrame(animationId);
+            if (zooming || !map || !vehiclesById.size) return;
+            const now = performance.now();
+            let moving = false;
+            for (const state of vehiclesById.values()) {
+                if (state.finished) continue;
+                renderVehicle(state, now);
+                state.finished = now >= state.track.end;
+                if (!state.finished) moving = true;
             }
+            if ((activeRoute || following.value) && (now-lastProgressUpdate>750 || !moving)) {
+                lastProgressUpdate = now;
+                updateProgress();
+                layoutLabels();
+            }
+            if (moving) animationId = requestAnimationFrame(animateVehicles);
+        }
 
-            return null;
-        };
-
-        const updateVehicleMarkers = (vehicles) => {
+        function updateVehicleMarkers(vehicles) {
             if (!map) return;
-            const activeIds = new Set();
-
-
-            const mapProduct = (p) => {
-                if(p === 'nationalExpress' || p === 'national') return 'express';
-                if(p === 'regionalExp') return 'regional';
-                return p;
-            };
-
-            const isMapRelevant = (prod) => ['bus', 'tram', 'suburban', 'subway', 'regional', 'ferry', 'regionalExp'].includes(prod);
-
-            vehicles.forEach(v => {
-                if (!v.location || !v.line) return;
-
-
-                // FIX 2: Filter out express from map
-                let p = v.line.product;
-                if (p === 'express' || p === 'national' || p === 'nationalExpress') return;
-
-                if (!isMapRelevant(p)) return;
-
-                const tripId = v.tripId;
-                activeIds.add(tripId);
-                const prod = mapProduct(v.line.product) || 'default';
-                const productClass = `marker-${prod}`;
+            const ids = new Set();
+            const now = performance.now();
+            for (const v of vehicles) {
+                if (!validPoint(v.location) || !v.line) continue;
+                const product = v.line.product === 'regionalExp' ? 'regional' : v.line.product;
+                if (!['bus','tram','suburban','subway','regional','ferry'].includes(product)) continue;
+                const id = v.tripId;
+                ids.add(id);
                 const label = v.line.name || '?';
-                const color = productColors[prod] || productColors.default;
-                const bearing = getVehicleBearing(tripId, v.location, v.frames);
-
-                let polylinePoints = [];
-                if (v.frames && Array.isArray(v.frames)) {
-                    const validFrames = v.frames.filter(f => f && typeof f.latitude === 'number' && typeof f.longitude === 'number');
-                    polylinePoints = validFrames.map(f => [f.latitude, f.longitude]);
+                const key = JSON.stringify([product,label,v.direction]);
+                let state = vehiclesById.get(id);
+                if (state && state.key !== key) {
+                    state.marker.remove();
+                    state = null;
                 }
-
-                if (vehicleTrails[tripId]) { map.removeLayer(vehicleTrails[tripId]); }
-                if (polylinePoints.length > 1) {
-                    vehicleTrails[tripId] = L.polyline(polylinePoints, {
-                        color: color, weight: 3, opacity: 0.6, dashArray: '3, 6'
-                    }).addTo(map);
-                }
-
-                const badgeStyle = `background-color: ${color}; color: white; padding: 2px 6px; border-radius: 4px; display: inline-block; line-height: 1.2; font-weight: 800;`;
-                const popupContent = `<div style="display: flex; align-items: center; gap: 8px;"><span class="vehicle-popup-badge" style="${badgeStyle}">${escapeHtml(v.line.name)}</span> <span>${escapeHtml(cleanName(v.direction))}</span></div>`;
-
-                const arrowHtml = bearing === null ? '' : `<div class="vehicle-direction-arrow" style="transform: translate(-50%, -50%) rotate(${bearing.toFixed(1)}deg);"></div>`;
-                const html = `<div class="vehicle-marker-wrapper">${arrowHtml}<div class="vehicle-marker ${productClass}">${escapeHtml(label)}</div></div>`;
-                const icon = L.divIcon({ className: 'smooth-transition', html: html, iconSize: [32, 32], iconAnchor: [16, 16], popupAnchor: [0, -16] });
-                vehiclePreviousPositions[tripId] = {
-                    latitude: v.location.latitude,
-                    longitude: v.location.longitude
-                };
-
-                if (vehicleMarkers[tripId]) {
-                    const marker = vehicleMarkers[tripId];
-                    const newLatLng = L.latLng(v.location.latitude, v.location.longitude);
-                    if (marker.getLatLng().distanceTo(newLatLng) > 1) { marker.setLatLng(newLatLng); }
-                    marker.setPopupContent(popupContent);
-                    marker.setIcon(icon);
-                    // Update click listener just in case
-                    marker.off('click').on('click', (e) => {
-                        L.DomEvent.stopPropagation(e); // Stop propagation so map click doesn't clear route
-                        showVehicleRoute(tripId, color, false, true);
-                        marker.openPopup(); // Force popup open
+                const last = state?.marker.getLatLng();
+                const track = makeTrack(v, now, last && {latitude:last.lat, longitude:last.lng});
+                if (!state) {
+                    const color = productColors[product] || productColors.default;
+                    const html = `<div class="vehicle-marker-wrapper"><div class="vehicle-direction-arrow" hidden><svg viewBox="0 0 20 16" aria-hidden="true"><path d="M10 1.5 18.5 14 10 10.7 1.5 14Z" fill="${color}" stroke="white" stroke-width="2.3" stroke-linejoin="round"/></svg></div><div class="vehicle-marker marker-${product}">${escapeHtml(label)}</div></div>`;
+                    const icon = L.divIcon({className:'vehicle-icon', html, iconSize:[32,32], iconAnchor:[16,16], popupAnchor:[0,-16]});
+                    const popup = `<span class="vehicle-popup-badge" style="background:${color}">${escapeHtml(label)}</span> <span>${escapeHtml(cleanName(v.direction))}</span>`;
+                    const marker = L.marker([v.location.latitude,v.location.longitude], {icon, riseOnHover:true})
+                        .addTo(map).bindPopup(popup, {className:'vehicle-popup', offset:[0,-2], closeButton:false, autoPan:false});
+                    marker.on('click', e => {
+                        L.DomEvent.stopPropagation(e);
+                        selectVehicle(id, color);
+                        marker.openPopup();
                     });
-                } else {
-                    const marker = L.marker([v.location.latitude, v.location.longitude], { icon: icon })
-                     .addTo(map)
-                     .bindPopup(popupContent, { className: 'vehicle-popup', offset: [0, -2], closeButton: false });
-
-                    // BIND CLICK EVENT FOR ROUTE
-                    marker.on('click', (e) => {
-                        L.DomEvent.stopPropagation(e); // Stop propagation
-                        showVehicleRoute(tripId, color, false, true);
-                        marker.openPopup(); // Force popup open
-                    });
-
-                    vehicleMarkers[tripId] = marker;
+                    const wrapper = marker.getElement().firstElementChild;
+                    marker.getElement().setAttribute('aria-label', label + ' · ' + cleanName(v.direction));
+                    state = {marker, key, label, wrapper, arrow:wrapper.firstElementChild, angle:0, dirty:true};
+                    vehiclesById.set(id,state);
                 }
-            });
-
-            for (let id in vehicleMarkers) {
-                if (!activeIds.has(id)) {
-                    map.removeLayer(vehicleMarkers[id]); delete vehicleMarkers[id];
-                    if (vehicleTrails[id]) { map.removeLayer(vehicleTrails[id]); delete vehicleTrails[id]; }
-                    delete vehiclePreviousPositions[id];
-                }
+                state.track = track;
+                state.finished = false;
             }
-        };
+            for (const [id,state] of vehiclesById) {
+                if (ids.has(id)) continue;
+                state.marker.remove();
+                vehiclesById.delete(id);
+            }
+            if (selectedVehicle.value && !ids.has(selectedVehicle.value)) clearRoute();
+            styleVehicles();
+            animateVehicles();
+            layoutLabels();
+        }
+
+        function stopRadar() {
+            clearTimeout(radarInterval);
+            radarInterval = null;
+            radarAbortController?.abort();
+            radarAbortController = null;
+            radarFailureCount = 0;
+            radarError.value = false;
+            isRadarActive.value = false;
+            updateVehicleMarkers([]);
+        }
+
+        watch(showMap, visible => {
+            stopRadar();
+            if (visible) startRadarLoop();
+        });
 
         const startRadarLoop = () => {
             if (radarInterval) clearTimeout(radarInterval);
             if(!watchedStations.value.length)return;
             radarInterval=-1;
-            const key=departureCacheKey();
-            fetchRadar().finally(() => {
-                if(key!==departureCacheKey())return;
+            const started = performance.now();
+            const request = fetchRadar();
+            const controller = radarAbortController;
+            request.finally(() => {
+                if (!controller || controller !== radarAbortController) return;
                 const delay = radarFailureCount >= 3 ? 120000 : (radarFailureCount >= 1 ? 60000 : 30000);
-                radarInterval = setTimeout(startRadarLoop, delay);
+                const elapsed = radarFailureCount ? 0 : performance.now() - started;
+                radarInterval = setTimeout(startRadarLoop, Math.max(10000, delay - elapsed));
             });
         };
 
@@ -1176,10 +1192,16 @@ import { shouldShowHistory, formatHistory, effective } from './poststadionHistor
 
         const isDeparted = (dep) => (new Date(dep.when || dep.plannedWhen) - now.value) <= 0;
 
-        // UPDATED: Delay Logic
+        const hasLiveStatus = d => d.delay != null && !offline.value && !departuresIsStale.value && !departuresError.value;
+        function statusLabel(d) {
+            if (d.cancelled) return t.value.cancelled;
+            if (!hasLiveStatus(d))
+                return currentLang.value==='de' ? 'Keine Echtzeitdaten' : 'No real-time data';
+            return (d.delay>0?'+':'') + Math.round(d.delay/60) + ' min';
+        }
         const getDelayClass = (d) => {
             if (d.cancelled) return "status-cancel";
-            if (d.delay === null) return "status-static";
+            if (!hasLiveStatus(d)) return "status-static";
 
             const delaySec = d.delay;
             const p = d.line.product;
@@ -1236,15 +1258,9 @@ import { shouldShowHistory, formatHistory, effective } from './poststadionHistor
         const clearSearch = () => {
           clearStation(1);
           clearStation(2);
-          if (radarInterval) clearTimeout(radarInterval);
+          stopRadar();
+          clearRoute();
           if (map) {
-              for (let id in vehicleMarkers) { map.removeLayer(vehicleMarkers[id]); }
-              for (let id in vehicleTrails) { map.removeLayer(vehicleTrails[id]); }
-              if (routeLayer) routeLayer.clearLayers();
-              vehicleMarkers = {};
-              vehicleTrails = {};
-              vehiclePreviousPositions = {};
-              lastRadarData.value = [];
               stationMarkers.forEach(m => map.removeLayer(m));
               stationMarkers = [];
               stationCircles.forEach(c => map.removeLayer(c));
@@ -1267,7 +1283,7 @@ import { shouldShowHistory, formatHistory, effective } from './poststadionHistor
           nearbyStations, isGeoEnabled, refreshNearby,
           dashboardStopsTab, pilotStops,
           isRadarActive, radarError, cleanName,
-          isDarkMode, zoomIn, zoomOut,
+          isDarkMode, zoomIn, zoomOut, selectedVehicle, following, toggleFollow, statusLabel,
           infoState, toggleInfoState, infoStateClass, sidebarMobileClass, toggleIcon,
           showSettings, setStation, clearStation, watchedStations,
           filteredLineList, toggleLineExclusion, excludedLines, resetLineFilters, hasLineFilterChanges,

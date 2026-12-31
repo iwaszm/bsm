@@ -31,6 +31,7 @@ export function formatStopTime(stop,format){
   if(!plan)return ''
   const actual=departure?stop.departure:stop.arrival
   const scheduled=format(plan)
-  const expected=actual&&format(actual)
-  return expected&&expected!==scheduled?scheduled+' ('+expected+')':scheduled
+  const delta=Date.parse(actual)-Date.parse(plan)
+  const minutes=Math.sign(delta)*Math.round(Math.abs(delta)/60000)
+  return minutes ? scheduled+' ('+(minutes>0?'+':'')+minutes+')' : scheduled
 }

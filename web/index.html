@@ -191,7 +191,38 @@
 
     #map { height: 100%; width: 100%; z-index: 1; background-color: var(--bg-body); }
 
-    .smooth-transition { transition: transform 12s linear; }
+    body:not(.light-mode) #map .maplibregl-canvas { filter: brightness(1.55); }
+    .vehicle-icon { --size: 12px; --arrow: 17px; --text: 0px; }
+    .vehicle-icon.nearby { --size: 16px; --arrow: 21px; }
+    .vehicle-icon.numbered, .vehicle-icon:hover, .vehicle-icon:focus-visible {
+      --size: 27px; --arrow: 32px; --text: 10px; z-index: 2000 !important;
+    }
+    .vehicle-icon.selected {
+      --size: 35px; --arrow: 40px; --text: 12px; z-index: 3000 !important;
+    }
+    .selected .vehicle-marker { box-shadow: 0 0 0 3px #181818, 0 0 0 5px var(--bvg-yellow); }
+    .vehicle-icon.muted:not(:hover):not(:focus-visible) { opacity: .30 !important; }
+    .vehicle-icon .vehicle-marker { width:var(--size); height:var(--size); font-size:var(--text); border-width:1.5px; }
+    .vehicle-icon .vehicle-direction-arrow { width:var(--arrow); height:var(--arrow); }
+    .vehicle-direction-arrow svg {
+      position: absolute; left: 50%; top: -10px; transform: translateX(-50%);
+      width: 16px; height: 13px; filter: drop-shadow(0 1px 1.5px #000b);
+    }
+    .numbered .vehicle-direction-arrow svg, .vehicle-icon:hover .vehicle-direction-arrow svg {
+      width: 20px; height: 16px; top: -13px;
+    }
+    .vehicle-icon.selected .vehicle-direction-arrow svg {
+      width: 25px; height: 20px; top: -19px;
+    }
+    .route-stop-label::before { display:none; }
+    .next-stop { animation: next-stop-pulse 1.8s ease-in-out infinite; }
+    @keyframes next-stop-pulse { 50% { stroke-width: 7px; stroke-opacity: .55; } }
+    @media (prefers-reduced-motion: reduce) { .next-stop {animation:none;} }
+    .map-container .follow-vehicle { position:absolute; right:16px; bottom:34px; z-index:1200; border:1px solid #8888; border-radius:20px; background:var(--bg-card); color:var(--text-main); padding:10px 15px; font-size:13px; font-weight:600; }
+    .follow-vehicle[aria-pressed=true] { background:var(--bvg-yellow); color:#161616; }
+    body.light-mode .prediction-orange { color:#974500; }
+    body.light-mode .prediction-green { color:#047047; }
+    body.light-mode .prediction-red { color:#ba2020; }
     .no-transition { transition: none !important; }
 
     /* Header Bar */
@@ -479,22 +510,22 @@
 
     .time-large { font-family: 'Red Hat Mono', monospace; font-feature-settings: "tnum"; letter-spacing: -0.5px; font-size: 14px; font-weight: bold; color: var(--text-main); line-height: 1.2; }
     .time-sub { font-family: 'Red Hat Mono', monospace; font-feature-settings: "tnum"; font-size: 11px; color: var(--text-sub); text-align: right; margin-top: 2px; }
+    .card-sub-info { min-height: 14px; }
     .prediction-chip {
       display: inline-flex;
       align-items: center;
       gap: 4px;
       min-width: 0;
       max-width: 150px;
-      padding: 2px 6px;
-      border-radius: 4px;
-      font-size: 10px;
+      padding: 0;
+      border-radius: 0;
+      font-size: 11px;
       font-weight: 700;
       line-height: 1.2;
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
-      border: 1px solid rgba(255,255,255,0.12);
-      background: rgba(255,255,255,0.06);
+      flex-shrink: 0;
     }
     .prediction-chip i { font-size: 9px; flex-shrink: 0; }
     .prediction-green { color: #4dff4d; }
@@ -505,7 +536,7 @@
     .stopover-container { background-color: rgba(0, 0, 0, 0.2); padding: 8px 12px; border-top: 1px solid rgba(255, 255, 255, 0.05); }
     body.light-mode .stopover-container { background-color: rgba(0, 0, 0, 0.03); border-top: 1px solid rgba(0, 0, 0, 0.05); }
     .stopover-item { display: flex; align-items: center; padding: 3px 0; min-width: 0; }
-    .stopover-time { font-family: 'Red Hat Mono', monospace; font-feature-settings: "tnum"; width: 14.5ch; white-space: nowrap; font-size: 11px; color: var(--text-muted); flex-shrink: 0; }
+    .stopover-time { font-family: 'Red Hat Mono', monospace; font-feature-settings: "tnum"; min-width: 12ch; white-space: nowrap; font-size: 11px; color: var(--text-muted); flex-shrink: 0; }
     .stopover-node { width: 6px; height: 6px; border-radius: 50%; background-color: #aaa; margin: 0 10px; flex-shrink: 0; }
     .stopover-node.node-future { background-color: #555; }
     /* next stop (blinking) should stay bright even if it is future */
@@ -706,7 +737,7 @@
         overflow: visible;
     }
     .vehicle-popup .leaflet-popup-content { margin: 6px 10px; font-weight: bold; font-size: 12px; line-height: 1.4; text-align: center; white-space: nowrap; display: flex; align-items: center; gap: 6px; }
-    .vehicle-popup-badge { font-family: 'Red Hat Mono', monospace; font-feature-settings: "tnum"; font-weight: bold; }
+    .vehicle-popup-badge { color:white; padding:2px 6px; border-radius:4px; font-family: 'Red Hat Mono', monospace; font-feature-settings: "tnum"; font-weight: bold; }
     .vehicle-popup .leaflet-popup-tip-container { display: none; }
 
     .vehicle-popup .leaflet-popup-content-wrapper::after {
@@ -721,11 +752,9 @@
     }
 
     .vehicle-popup a.leaflet-popup-close-button { display: none; }
-    .station-pos-marker { background-color: var(--bvg-yellow); border: 3px solid #ffffff; border-radius: 50%; width: 20px; height: 20px; box-shadow: 0 0 15px rgba(240, 228, 0, 0.8); box-sizing: border-box; }
+    .station-pos-marker { background-color: var(--bvg-yellow); border: 2px solid #ffffff; border-radius: 50%; width: 20px; height: 20px; box-shadow: 0 1px 5px #0009; box-sizing: border-box; }
     .vehicle-marker-wrapper { position: relative; width: 32px; height: 32px; display: flex; align-items: center; justify-content: center; }
-    .vehicle-direction-arrow { position: absolute; top: 50%; left: 50%; z-index: 9; width: 32px; height: 32px; transform-origin: 50% 50%; pointer-events: none; }
-    .vehicle-direction-arrow::before { content: ""; position: absolute; top: -5px; left: 50%; width: 0; height: 0; transform: translateX(-50%); border-left: 5px solid transparent; border-right: 5px solid transparent; border-bottom: 13px solid #ffffff; filter: drop-shadow(0 1px 3px rgba(0,0,0,0.7)); }
-    .vehicle-direction-arrow::after { content: ""; position: absolute; top: -1px; left: 50%; width: 0; height: 0; transform: translateX(-50%); border-left: 3px solid transparent; border-right: 3px solid transparent; border-bottom: 8px solid rgba(20, 20, 20, 0.55); }
+    .vehicle-direction-arrow { transition: transform 280ms ease-out; position: absolute; top: 50%; left: 50%; z-index: 9; width: 32px; height: 32px; transform-origin: 50% 50%; pointer-events: none; }
     .vehicle-marker { position: relative; z-index: 10; display: flex; align-items: center; justify-content: center; color: white; font-family: 'Red Hat Mono', monospace; font-feature-settings: "tnum"; font-weight: bold; font-size: 10px; border-radius: 50%; box-shadow: 0 2px 5px rgba(0,0,0,0.4); border: 2px solid white; width: 28px; height: 28px; background-color: #555; cursor: pointer !important; pointer-events: auto; }
 
     .marker-bus { background-color: #A5027D; } .marker-tram { background-color: #CC0000; } .marker-subway { background-color: var(--ubahn-blue); } .marker-suburban { background-color: #008D4F; } .marker-regional { background-color: var(--db-red); } .marker-express { background-color: #fff; color: #333; border-color: #999; }
@@ -785,17 +814,15 @@
     .led-mode .prediction-chip { border: none; background: transparent; padding: 0; font-size: 15px; color: #ffaa00; }
 
     /* New Route Stop Label */
-    .route-stop-label {
-        background: transparent !important;
-        border: none !important;
-        box-shadow: none !important;
-        font-family: 'Red Hat Mono', monospace;
-        font-size: 10px;
-        font-weight: bold;
+    .leaflet-tooltip.route-stop-label {
+        background: var(--bg-card);
         color: var(--text-main);
-        text-shadow: 0 0 3px var(--bg-body); /* Outline effect */
-        padding: 0;
-        z-index: 1000 !important;
+        border: 1px solid #8885;
+        box-shadow: 0 1px 4px #0003;
+        font: 600 11px/1.3 system-ui, sans-serif;
+        padding: 2px 5px;
+        border-radius: 4px;
+        pointer-events: none;
     }
 
     /* API Source Badge - REMOVED VISIBILITY FOR CLEANER LOOK */
@@ -1141,7 +1168,15 @@
               <!-- Bottom Row: Updated Logic with No Wrap -->
               <div class="d-flex align-items-center mt-1 card-sub-info" style="font-size: 11px; color: var(--text-muted); line-height: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
 
-                 <span v-if="!dep.cancelled" class="me-2">{{ dep.delay == null ? (currentLang==='de'?'Nur Fahrplan':'Schedule only') : ('Live ' + (dep.delay>0?'+':'') + Math.round(dep.delay/60) + ' min') }}</span>
+                 <span
+                   v-if="shouldShowPrediction(dep)"
+                   class="prediction-chip me-2"
+                   :class="getPredictionClass(dep.poststadionHistory)"
+                   :title="historyTitle(dep)"
+                 >
+                   <i class="fas fa-clock-rotate-left"></i>
+                   {{ formatPredictionTime(dep) }}
+                 </span>
                  <!-- Multi Station Mode: Show Station Name -->
                  <span v-if="watchedStations.length > 1" class="me-2">
                      <i class="fas fa-map-marker-alt me-1" style="opacity: 0.7; font-size: 9px;"></i>{{ cleanName(dep.stationName) }}
@@ -1150,16 +1185,6 @@
                  <!-- Rail Only: Platform -->
                  <span v-if="isRail(dep.line.product) && (dep.platform || dep.plannedPlatform)">
                      Gl. {{ dep.platform || dep.plannedPlatform }}
-                 </span>
-
-                 <span
-                   v-if="shouldShowPrediction(dep)"
-                   class="prediction-chip ms-2"
-                   :class="getPredictionClass(dep.poststadionHistory)"
-                   :title="historyTitle(dep)"
-                 >
-                   <i class="fas fa-chart-line"></i>
-                   {{ formatPredictionTime(dep) }}
                  </span>
               </div>
             </div>
@@ -1170,7 +1195,7 @@
               </div>
               <div class="time-sub">
                 <span>{{ formatAbsTime(dep.when || dep.plannedWhen) }}</span>
-                <div class="status-dot" :class="getDelayClass(dep)"></div>
+                <div class="status-dot" role="img" :aria-label="statusLabel(dep)" :title="statusLabel(dep)" :class="getDelayClass(dep)"></div>
               </div>
             </div>
           </div>
@@ -1215,6 +1240,10 @@
     <div class="map-container" :class="{ 'radar-active': isRadarActive }">
       <div id="map"></div>
       <span v-if="radarError" role="status" style="position:absolute;bottom:24px;left:8px;z-index:800;background:#222;color:white;padding:6px;border-radius:4px">{{currentLang==='de'?'Radar nicht verfügbar':'Radar unavailable'}}</span>
+      <button v-if="selectedVehicle" class="follow-vehicle" :aria-pressed="following" @click="toggleFollow">
+        <i class="fas fa-location-arrow me-1"></i>
+        {{ currentLang==='de' ? (following ? 'Folgen beenden' : 'Fahrzeug folgen') : (following ? 'Stop following' : 'Follow vehicle') }}
+      </button>
       <div class="floating-menu top-right-zoom">
         <button class="menu-btn" @click="zoomIn" :title="t.zoomIn"><i class="fas fa-plus"></i></button>
         <button class="menu-btn" @click="zoomOut" :title="t.zoomOut"><i class="fas fa-minus"></i></button>

@@ -20,13 +20,20 @@ test('stop times pair the correct event with the GTFS clock and expire after 90s
   assert.equal(await stopTimes('other',id),null)
   const detail=await stopTimes('vbb',id)
   const labels=age=>withPredictions([row(30),row(35),row(40)],detail,null,at+age).map(s=>formatStopTime(s,clock))
-  assert.deepEqual(labels(90),['12:30 (12:33)','12:35 (12:34)','12:40'])
+  assert.deepEqual(labels(90),['12:30 (+3)','12:35 (-1)','12:40'])
   assert.deepEqual(labels(91),['12:30','12:35','12:40'])
 })
 test('card prediction only applies to the matching departure, punctual times appear once',()=>{
  const dep={measured:at,stationId:'900002256',plannedWhen:iso(30),when:iso(31),delay:60}
  const display=()=>withPredictions([row(30),row(35)],null,dep,at).map(s=>formatStopTime(s,clock))
- assert.deepEqual(display(),['12:30 (12:31)','12:35'])
+ assert.deepEqual(display(),['12:30 (+1)','12:35'])
  dep.when=iso(30)
  assert.deepEqual(display(),['12:30','12:35'])
+})
+test('signed stop delays across midnight and missing estimates',()=>{
+ const plannedArrival='2026-12-31T23:59:00Z'
+ const display=arrival=>formatStopTime({plannedArrival,arrival},clock)
+ assert.equal(display('2027-01-01T00:02:00Z'),'23:59 (+3)')
+ assert.equal(display('2026-12-31T23:58:30Z'),'23:59 (-1)')
+ assert.equal(display(null),'23:59')
 })

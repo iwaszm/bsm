@@ -44,7 +44,23 @@ async function trip(env,day,tid){
   const stopovers=items.map(([seq,s,dep,arr,name,lat,lon])=>({stop:stop(s.split(':')[2],[name,lat,lon]),plannedDeparture:iso(base+dep),plannedArrival:iso(base+arr)}))
   let coords
   if(shape)coords=(await asset(env,'shape'+(Number(shape)%128)))[shape]
-  return json({trip:{stopovers,polyline:coords?{type:'LineString',coordinates:coords}:null}})
+  const response=json({trip:{stopovers,polyline:coords?{type:'LineString',coordinates:coords}:null}})
+  response.headers.set('cache-control','public, max-age=300')
+  return response
+}
+// BVG sends the time offsets and predicted positions in parallel arrays.
+// Avoid forwarding full stop objects repeated for every frame.
+export function compactMovement({tripId,line,direction,location,frames,polyline}){
+  const points=polyline?.features
+  const timed=Array.isArray(frames)&&frames.length===points?.length
+    ? frames.map(({t},i)=>{
+        const geometry=points[i]?.geometry
+        if(geometry?.type!=='Point'||!Array.isArray(geometry.coordinates))return null
+        const [longitude,latitude]=geometry.coordinates
+        return {t,latitude,longitude}
+      }).filter(Boolean)
+    : []
+  return {tripId,line,direction,location,frames:timed}
 }
 async function radar(path,q){
   const upstream=new URL('https://v6.bvg.transport.rest/')
@@ -55,14 +71,17 @@ async function radar(path,q){
       if(!Number.isFinite(n)||(['north','south'].includes(key)?n<52.2||n>52.8:n<12.9||n>13.95))return json({},400)
       upstream.searchParams.set(key,String(n))
     }
-    for(const [k,v] of Object.entries({results:256,duration:60,frames:3,polylines:false}))upstream.searchParams.set(k,v)
+    for(const [k,v] of Object.entries({results:256,duration:60,frames:6,polylines:true}))upstream.searchParams.set(k,v)
   }else{
     upstream.pathname='/trips/'+encodeURIComponent(decodeURIComponent(path.slice('/radar-trip/'.length)))
     upstream.search='?polyline=true&stopovers=true'
   }
   const res=await fetch(upstream,{signal:AbortSignal.timeout(18000),redirect:'manual',cf:{cacheTtl:15,cacheEverything:true}})
   if(!res.ok)return json({error:'Radar unavailable'},502)
-  return json(await res.json())
+  const data=await res.json()
+  if(path!=='/radar')return json(data)
+  const age=Math.max(0,Number(res.headers.get('age'))||0)*1000
+  return json({movements:data.movements.map(compactMovement),age,realtimeDataUpdatedAt:data.realtimeDataUpdatedAt})
 }
 async function handle(request,env){
   const url=new URL(request.url),q=url.searchParams,path=url.pathname.replace(/^\/api\//,'/')
