@@ -1,0 +1,36 @@
+import {chromium} from '@playwright/test'
+const browser=await chromium.launch({channel:process.env.BROWSER_CHANNEL||'msedge',headless:true})
+try {
+ const p=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true,locale:'de-DE'})
+ p.setDefaultTimeout(18000)
+ p.on('pageerror',e=>console.log('error',e.message))
+ p.on('response',r=>{if(r.status()>=400)console.log(r.status(),r.url().slice(0,90))})
+ p.on('requestfailed',r=>{if(r.resourceType()==='script')console.log(r.url().slice(0,100),r.failure())})
+ await p.goto(process.env.URL||'https://bsm-berlin26.vercel.app',{waitUntil:'domcontentloaded',timeout:45000})
+ try {
+ await p.locator('.stops-dashboard-item .stops-name').nth(11).waitFor()
+ await p.screenshot({path:'reports/home.png'})
+ await p.locator('.stops-dashboard-item .star-btn').first().click()
+ await p.getByRole('button',{name:'Favoriten',exact:true}).click()
+ await p.locator('.stops-dashboard-item .stops-name').first().waitFor()
+ await p.getByRole('button',{name:'12 Bezirke'}).click()
+ console.log('pilot',await p.locator('.stops-dashboard-item').count())
+ await p.locator('.stops-dashboard-item .stops-name').first().click()
+ await p.locator('.bus-card').first().waitFor()
+ console.log('cards',await p.locator('.bus-card').first().innerText())
+ await p.locator('.bus-card .card-header').first().click()
+ await p.locator('.stopover-item').first().waitFor()
+ console.log('stops',await p.locator('.stopover-item').count())
+ await p.screenshot({path:'reports/detail.png'})
+ await p.locator('.sidebar-footer-toggle').click()
+ await p.waitForTimeout(1200)
+ await p.screenshot({path:'reports/map.png'})
+ await p.locator('.main-search-row input').fill('Alexanderplatz')
+ await p.locator('.search-dropdown .search-item').first().click()
+ await p.locator('.bus-card').first().waitFor()
+ console.log('search',await p.locator('.main-search-row input').inputValue())
+ }finally{
+ console.log((await p.locator('body').innerText()).slice(0,450))
+ await p.screenshot({path:'reports/phone.png'})
+ }
+}finally{await browser.close()}

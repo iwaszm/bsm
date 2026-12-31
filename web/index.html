@@ -1,0 +1,1244 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <style>[v-cloak]{display:none}</style>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Abfahrtsmonitor Berlin</title>
+
+  <!-- Google Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&family=Roboto+Mono:wght@500;700&family=VT323&family=Red+Hat+Mono:wght@400;700&family=Overpass+Mono:wght@400;700&display=swap" rel="stylesheet">
+
+  <!-- Bootstrap 5 CSS -->
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet" />
+  <!-- Font Awesome -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" />
+  <!-- Leaflet CSS -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <!-- MapLibre GL CSS for OpenFreeMap vector basemaps -->
+  <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@5/dist/maplibre-gl.css" />
+  <style>
+    :root {
+      /* Colors */
+      --bvg-yellow: #F0E400;
+      --db-red: #EC0016;
+      --ubahn-blue: #0063A5;
+
+      /* Dark Mode */
+      --bg-body: #222222;
+      --bg-sidebar: #2b2b2b;
+      --bg-section: #1a1a1a;
+      --bg-card: #383838;
+      --bg-input: #1a1a1a;
+      --bg-dropdown: #333333;
+      --bg-tooltip: rgba(30, 30, 30, 0.95);
+      --bg-toggle: #202020;
+      --bg-modal: #2b2b2b;
+
+      --text-main: #ffffff;
+      --text-muted: #aaaaaa;
+      --text-sub: #dddddd;
+
+      --border-color: #444444;
+      --hover-bg: #444444;
+
+      /* Silvery White for Fern */
+      --ice-bg: #F5F5F5;
+      --ice-text: #111111;
+      --ice-border: #999999;
+
+      --shadow-soft: 0 4px 12px rgba(0,0,0,0.5);
+    }
+
+    /* Light Mode */
+    body.light-mode {
+      --bg-body: #e0e0e0;
+      --bg-sidebar: #ffffff;
+      --bg-section: #f8f9fa;
+      --bg-card: #ffffff;
+      --bg-input: #f1f3f5;
+      --bg-dropdown: #ffffff;
+      --bg-tooltip: rgba(30, 30, 30, 0.95);
+      --bg-toggle: #eaeaea;
+      --bg-modal: #ffffff;
+
+      --text-main: #212529;
+      --text-muted: #6c757d;
+      --text-sub: #495057;
+
+      --border-color: #dee2e6;
+      --hover-bg: #f1f1f1;
+
+      --ice-bg: #FFFFFF;
+      --ice-text: #000000;
+      --ice-border: #666666;
+
+      --shadow-soft: 0 4px 12px rgba(0,0,0,0.1);
+    }
+
+    html, body {
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      margin: 0;
+      background-color: var(--bg-body);
+      color: var(--text-main);
+      font-family: 'Inter', sans-serif;
+      transition: background-color 0.3s ease, color 0.3s ease;
+      overscroll-behavior: none;
+      font-size: 12px;
+    }
+
+    #app {
+      display: flex;
+      width: 100%;
+      height: 100%;
+      position: relative;
+    }
+
+    /* --- Sidebar & Layout --- */
+    .sidebar {
+      width: 380px;
+      min-width: 320px;
+      height: 100%;
+      background-color: var(--bg-sidebar);
+      display: flex;
+      flex-direction: column;
+      border-right: 1px solid var(--border-color);
+      z-index: 1000;
+      transition: background-color 0.3s ease, width 0.3s cubic-bezier(0.25, 0.8, 0.25, 1), height 0.3s cubic-bezier(0.25, 0.8, 0.25, 1);
+      overflow: visible !important;
+      will-change: height, transform;
+    }
+
+    .sidebar.is-dragging { transition: none !important; }
+
+    .map-container {
+      flex-grow: 1;
+      height: 100%;
+      position: relative;
+      min-width: 0;
+      transition: width 0.3s cubic-bezier(0.25, 0.8, 0.25, 1);
+    }
+
+    .sidebar.full-mode { width: 100% !important; border-right: none; }
+
+    /* --- MOBILE OPTIMIZATIONS --- */
+    @media (max-width: 767px) {
+        #app { flex-direction: column; }
+
+        .map-container {
+            position: absolute !important;
+            top: 0; left: 0;
+            width: 100% !important;
+            height: 100% !important;
+            z-index: 1;
+        }
+
+        .sidebar {
+            position: absolute;
+            top: 0; left: 0;
+            width: 100% !important;
+            max-height: 100%;
+            border-right: none;
+            border-bottom: 1px solid var(--border-color);
+            z-index: 2000;
+            border-radius: 0 0 16px 16px;
+            box-shadow: 0 4px 20px rgba(0,0,0,0.3);
+            touch-action: none;
+        }
+
+        /* Collapsed mode: show only header + search + handle (hide dashboard list) */
+        .sidebar.mobile-collapsed { height: auto !important; }
+        .sidebar.mobile-collapsed .section-info { display: none !important; }
+        .sidebar.mobile-collapsed .sidebar-footer-toggle { margin-top: 0 !important; }
+
+        .sidebar.mobile-half { height: 50% !important; }
+        .sidebar.mobile-full {
+            height: 100% !important;
+            border-radius: 0 !important;
+            border-bottom: none !important;
+        }
+
+        .sidebar-footer-toggle {
+            height: 24px;
+            display: flex; align-items: center; justify-content: center;
+            border-top: 1px solid var(--border-color);
+            margin-top: auto;
+            background-color: var(--bg-sidebar);
+        }
+
+        /* Mobile: time bar can be hidden via .sidebar-header.hidden (global rule below) */
+
+        /* Mobile: remove map zoom buttons */
+        .top-right-zoom { display: none !important; }
+
+        .modal-filter-row { flex-wrap: nowrap !important; }
+    }
+
+    @media (min-width: 768px) {
+        .sidebar-footer-toggle {
+            height: 24px;
+            border-top: 1px solid var(--border-color);
+            margin-top: auto;
+        }
+    }
+
+    #map { height: 100%; width: 100%; z-index: 1; background-color: var(--bg-body); }
+
+    .smooth-transition { transition: transform 12s linear; }
+    .no-transition { transition: none !important; }
+
+    /* Header Bar */
+    .sidebar-header.hidden { display: none !important; }
+
+    .sidebar-header {
+        padding: 8px 15px;
+        background-color: var(--bg-section);
+        border-bottom: 1px solid var(--border-color);
+        display: flex;
+        justify-content: center;
+        align-items: center;
+        flex-shrink: 0;
+    }
+    .current-time {
+        font-family: 'Red Hat Mono', monospace;
+        font-weight: 700;
+        font-size: 15px;
+        color: var(--text-main);
+        display: flex;
+        align-items: center;
+        gap: 8px;
+    }
+
+    .blink-error { animation: blink-red 1.5s infinite; color: #ff3333; }
+    @keyframes blink-red { 0% { opacity: 1; } 50% { opacity: 0.3; } 100% { opacity: 1; } }
+
+    /* Search Section */
+    .section-search {
+      padding: 12px 15px;
+      border-bottom: 1px solid var(--border-color);
+      background-color: var(--bg-sidebar);
+      position: relative;
+      flex-shrink: 0;
+      z-index: 2005;
+    }
+
+    .main-search-row { display: flex; align-items: center; gap: 8px; }
+
+    .user-location-marker { pointer-events: none; }
+    .search-input-wrapper { position: relative; display: flex; align-items: center; flex-grow: 1; min-width: 0; }
+
+    .form-control-dark {
+      background-color: var(--bg-input);
+      border: 1px solid var(--border-color);
+      color: var(--text-main);
+      padding: 0 12px; height: 42px; border-radius: 8px; width: 100%; font-size: 14px; transition: all 0.3s;
+    }
+    .form-control-dark:focus { border-color: var(--bvg-yellow); box-shadow: 0 0 0 0.2rem rgba(240, 228, 0, 0.25); }
+
+    .input-action-btn {
+      position: absolute; top: 50%; transform: translateY(-50%); background: none; border: none; color: var(--text-muted); cursor: pointer; padding: 5px;
+    }
+    .input-action-btn:hover { color: var(--text-main); }
+    .locate-btn { right: 36px; }
+    .clear-btn { right: 10px; }
+
+    .settings-btn {
+      width: 42px; height: 42px; border-radius: 8px; border: 1px solid var(--border-color); background-color: var(--bg-input); color: var(--text-muted);
+      cursor: pointer; display: flex; align-items: center; justify-content: center; transition: all 0.2s; flex-shrink: 0;
+    }
+    .settings-btn:hover { background-color: var(--hover-bg); color: var(--text-main); }
+
+    /* Filter Buttons */
+    .filter-group { display: flex; gap: 4px; flex-shrink: 0; }
+    .type-btn {
+      width: 32px; height: 32px; border: none; border-radius: 4px; color: #fff;
+      font-weight: 700; font-size: 12px; cursor: pointer; display: flex; align-items: center; justify-content: center;
+      opacity: 0.3; transition: all 0.2s ease; background-color: #444; line-height: 1;
+    }
+    body.light-mode .type-btn { background-color: #e0e0e0; color: #555; }
+    .type-btn:hover { transform: scale(1.05); opacity: 0.7; }
+    .type-btn.active { opacity: 1; transform: scale(1.0); box-shadow: 0 2px 4px rgba(0,0,0,0.3); color: #fff; }
+    body.light-mode .type-btn.active:not(.btn-fern) { color: #ffffff !important; }
+
+    .type-btn.active.btn-s { background-color: #008D4F; }
+    .type-btn.active.btn-u { background-color: var(--ubahn-blue); }
+    .type-btn.active.btn-tram { background-color: #CC0000; }
+    .type-btn.active.btn-bus { background-color: #A5027D; }
+    .type-btn.active.btn-re { background-color: #EC0016; }
+
+    .type-btn.active.btn-fern {
+        background-color: var(--ice-bg) !important;
+        color: var(--ice-text) !important;
+        border: 1px solid var(--ice-border);
+        box-shadow: 0 0 5px rgba(255,255,255,0.2);
+    }
+
+    /* Terminal toggle button (same size as type filters) */
+    .type-btn.btn-terminal {
+      opacity: 1;
+      background-color: #444;
+      color: #9aa0a6; /* gray flag when inactive */
+      border: 1px solid rgba(255,255,255,0.15);
+    }
+    .type-btn.btn-terminal i { font-size: 12px; }
+    .type-btn.btn-terminal.active {
+      color: #ff4d4d; /* red flag when active */
+      border-color: rgba(255,77,77,0.6);
+      box-shadow: 0 0 0 2px rgba(255,77,77,0.12);
+    }
+
+    input[type=range] { -webkit-appearance: none; width: 100%; background: transparent; margin: 8px 0; }
+    input[type=range]:focus { outline: none; }
+    input[type=range]::-webkit-slider-runnable-track { width: 100%; height: 6px; cursor: pointer; background: var(--bg-input); border: 1px solid var(--border-color); border-radius: 3px; }
+    input[type=range]::-webkit-slider-thumb { height: 16px; width: 16px; border-radius: 50%; background: var(--bvg-yellow); cursor: pointer; -webkit-appearance: none; margin-top: -6px; box-shadow: 0 1px 3px rgba(0,0,0,0.4); }
+
+    .search-dropdown {
+        position: absolute !important; top: 100% !important; left: 0 !important; right: 0 !important;
+        width: 100% !important; background-color: var(--bg-dropdown); border: 1px solid var(--border-color);
+        border-top: none; z-index: 3000;
+        max-height: 250px; overflow-y: auto;
+        box-shadow: 0 8px 24px rgba(0,0,0,0.5); border-radius: 0 0 6px 6px; margin-top: 0; display: block;
+    }
+    .search-item { padding: 10px 15px; cursor: pointer; display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid var(--border-color); color: var(--text-main); font-size: 13px; }
+    .search-item:hover { background-color: var(--hover-bg); }
+
+    .star-btn { background: none; border: none; color: var(--text-muted); font-size: 14px; padding: 5px; cursor: pointer; }
+    .star-btn.starred { color: var(--bvg-yellow); }
+    body.light-mode .star-btn.starred { color: #d4c800; }
+    .fav-header { padding: 8px 15px; font-size: 11px; color: var(--text-muted); background-color: var(--bg-section); text-transform: uppercase; letter-spacing: 1px; }
+
+    /* Info List */
+    .section-info {
+        flex-grow: 1;
+        overflow-y: auto;
+        padding: 10px;
+        padding-right: 8px; /* leave small room for scrollbar (web) */
+        overflow-x: hidden;
+        background-color: var(--bg-sidebar);
+        min-height: 0;
+        touch-action: pan-y;
+        -webkit-overflow-scrolling: touch;
+        position: relative;
+        scrollbar-gutter: stable;
+
+        /* Firefox scrollbar */
+        scrollbar-width: thin;
+        scrollbar-color: var(--border-color) transparent;
+    }
+
+    /* Stops dashboard (when no station selected) */
+    .stops-dashboard { padding: 6px 2px 14px; padding-right: 0; }
+    /* Segmented toggle (Nearby/Favorites) */
+    .stops-dashboard-tabs {
+      display: grid;
+      grid-template-columns: repeat(3,minmax(0,1fr));
+      gap: 4px;
+      margin: 2px 0 10px;
+      padding: 2px;
+      border-radius: 8px;
+      border: 1px solid var(--border-color);
+      background: var(--bg-input);
+    }
+    .stops-tab {
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--text-muted);
+      border-radius: 6px;
+      padding: 6px 10px;
+      font-weight: 900;
+      font-size: 12px;
+      cursor: pointer;
+    }
+    .stops-tab.active {
+      background: var(--bg-card);
+      color: var(--text-main);
+      box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+      border: 1px solid var(--border-color);
+    }
+    .stops-dashboard-list {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .stops-dashboard-item {
+      border: 1px solid var(--border-color);
+      background: rgba(255,255,255,0.06);
+      border-radius: 10px;
+      padding: 10px 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      cursor: pointer;
+    }
+    .stops-dashboard-item:hover { background: var(--hover-bg); }
+    .stops-name { font-weight: 800; color: var(--text-main); font-size: 13px; }
+    .stops-meta { font-size: 12px; color: var(--text-sub); display:flex; align-items:center; justify-content:flex-end; gap:8px; }
+    .mini-action-btn {
+      width: 26px;
+      height: 26px;
+      border-radius: 8px;
+      border: 1px solid var(--border-color);
+      background: var(--bg-input);
+      color: var(--text-muted);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      padding: 0;
+    }
+    .mini-action-btn:hover { background: var(--hover-bg); color: var(--text-main); }
+
+    /* WebKit scrollbar (Chrome/Edge/Safari) */
+    .section-info::-webkit-scrollbar,
+    .settings-content::-webkit-scrollbar {
+        width: 8px;
+        height: 8px;
+    }
+    .section-info::-webkit-scrollbar-track,
+    .settings-content::-webkit-scrollbar-track {
+        background: transparent;
+    }
+    .section-info::-webkit-scrollbar-thumb,
+    .settings-content::-webkit-scrollbar-thumb {
+        background-color: var(--border-color);
+        border-radius: 8px;
+        border: 2px solid transparent;
+        background-clip: content-box;
+    }
+    .section-info::-webkit-scrollbar-thumb:hover,
+    .settings-content::-webkit-scrollbar-thumb:hover {
+        background-color: #666;
+    }
+    .pull-indicator {
+        position: absolute;
+        top: 0;
+        left: 0;
+        width: 100%;
+        height: 40px;
+        display: flex;
+        justify-content: center;
+        align-items: center;
+        margin-top: -40px; /* Hidden initially */
+        color: var(--text-muted);
+        font-size: 18px;
+        pointer-events: none;
+        transition: opacity 0.3s;
+    }
+    .bus-card { background-color: var(--bg-card); margin-bottom: 8px; border-radius: 6px; padding: 0; transition: all 0.2s ease; border-left: 4px solid #666; overflow: hidden; box-shadow: 0 1px 3px rgba(0,0,0,0.1); }
+    .bus-card:hover { background-color: var(--hover-bg); }
+    .bus-card.cancelled { opacity: 0.65; border-left-color: var(--text-muted) !important; }
+    .bus-card.cancelled .dest-text, .bus-card.cancelled .line-badge { text-decoration: line-through; color: var(--text-muted); }
+    .bus-card.cancelled .line-badge { background-color: var(--text-muted) !important; color: #fff !important; }
+    .cancel-text { color: #ff5555; font-weight: bold; font-size: 13px; text-transform: none; letter-spacing: 0.5px; }
+
+    .font-large .bus-card .card-header { padding: 12px 14px; }
+    .font-large .dest-text { font-size: 15px; }
+    .font-large .time-large { font-size: 17px; }
+
+    .card-header { padding: 10px 12px; cursor: pointer; display: flex; justify-content: space-between; align-items: center; }
+    .card-info-left { flex: 1; min-width: 0; display: flex; flex-direction: column; margin-right: 10px; }
+    .card-time-right { flex-shrink: 0; text-align: right; min-width: 85px; }
+    .bus-card.departed { opacity: 0.5; filter: grayscale(1); }
+
+    .product-bus { border-left-color: #A5027D; }
+    .product-tram { border-left-color: #CC0000; }
+    .product-subway { border-left-color: var(--ubahn-blue); }
+    .product-suburban { border-left-color: #008D4F; }
+    .product-regional { border-left-color: var(--db-red); }
+    .product-express { border-left-color: #cccccc; }
+
+    /* Animations for Status Dots */
+    @keyframes breathe-green { 0% { box-shadow: 0 0 0 0 rgba(77, 255, 77, 0.6); } 70% { box-shadow: 0 0 0 5px rgba(77, 255, 77, 0); } 100% { box-shadow: 0 0 0 0 rgba(77, 255, 77, 0); } }
+    @keyframes breathe-orange { 0% { box-shadow: 0 0 0 0 rgba(255, 170, 0, 0.6); } 70% { box-shadow: 0 0 0 5px rgba(255, 170, 0, 0); } 100% { box-shadow: 0 0 0 0 rgba(255, 170, 0, 0); } }
+    @keyframes breathe-red { 0% { box-shadow: 0 0 0 0 rgba(255, 51, 51, 0.6); } 70% { box-shadow: 0 0 0 5px rgba(255, 51, 51, 0); } 100% { box-shadow: 0 0 0 0 rgba(255, 51, 51, 0); } }
+
+    .status-dot { width: 6px; height: 6px; border-radius: 50%; margin-left: 8px; flex-shrink: 0; display: inline-block; }
+    .status-green { background-color: #4dff4d; animation: breathe-green 2s infinite; }
+    .status-orange { background-color: #ffaa00; animation: breathe-orange 2s infinite; }
+    .status-red { background-color: #ff3333; animation: breathe-red 2s infinite; }
+    .status-static { background-color: #888; }
+    .status-cancel { background-color: #777; border: 1px solid #555; }
+
+    .line-badge { background-color: #fff; color: #000; font-weight: 800; padding: 1px 5px; border-radius: 3px; font-family: 'Red Hat Mono', monospace; font-feature-settings: "tnum"; letter-spacing: -0.5px; font-size: 11px; min-width: 42px; text-align: center; display: inline-block; flex-shrink: 0; margin-right: 8px; border: 1px solid rgba(0,0,0,0.1); }
+    .product-subway .line-badge { background-color: var(--ubahn-blue); color: white; }
+    .product-suburban .line-badge { background-color: #008D4F; color: white; }
+    .product-tram .line-badge { background-color: #CC0000; color: white; }
+    .product-bus .line-badge { background-color: #A5027D; color: white; }
+    .product-regional .line-badge { background-color: var(--db-red); color: white; }
+    .product-express .line-badge { background-color: var(--ice-bg); color: var(--ice-text); border: 1px solid var(--ice-border); }
+
+    .dest-text { font-size: 13px; color: var(--text-main); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; transition: color 0.3s; }
+    body.light-mode .dest-text { font-weight: 600; }
+
+    .time-large { font-family: 'Red Hat Mono', monospace; font-feature-settings: "tnum"; letter-spacing: -0.5px; font-size: 14px; font-weight: bold; color: var(--text-main); line-height: 1.2; }
+    .time-sub { font-family: 'Red Hat Mono', monospace; font-feature-settings: "tnum"; font-size: 11px; color: var(--text-sub); text-align: right; margin-top: 2px; }
+    .prediction-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      min-width: 0;
+      max-width: 150px;
+      padding: 2px 6px;
+      border-radius: 4px;
+      font-size: 10px;
+      font-weight: 700;
+      line-height: 1.2;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      border: 1px solid rgba(255,255,255,0.12);
+      background: rgba(255,255,255,0.06);
+    }
+    .prediction-chip i { font-size: 9px; flex-shrink: 0; }
+    .prediction-green { color: #4dff4d; }
+    .prediction-orange { color: #ffaa00; }
+    .prediction-red { color: #ff6b6b; }
+    .prediction-neutral { color: var(--text-muted); }
+
+    .stopover-container { background-color: rgba(0, 0, 0, 0.2); padding: 8px 12px; border-top: 1px solid rgba(255, 255, 255, 0.05); }
+    body.light-mode .stopover-container { background-color: rgba(0, 0, 0, 0.03); border-top: 1px solid rgba(0, 0, 0, 0.05); }
+    .stopover-item { display: flex; align-items: center; padding: 3px 0; min-width: 0; }
+    .stopover-time { font-family: 'Red Hat Mono', monospace; font-feature-settings: "tnum"; width: 70px; font-size: 11px; color: var(--text-muted); flex-shrink: 0; }
+    .stopover-node { width: 6px; height: 6px; border-radius: 50%; background-color: #aaa; margin: 0 10px; flex-shrink: 0; }
+    .stopover-node.node-future { background-color: #555; }
+    /* next stop (blinking) should stay bright even if it is future */
+    .stopover-node.blink { background-color: #aaa; }
+    .blink { animation: blink 1.1s infinite; }
+    @keyframes blink { 0%, 50%, 100% { opacity: 1; } 60%, 90% { opacity: 0.2; } }
+
+    .stopover-name { font-size: 12px; color: var(--text-sub); flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display:flex; align-items:center; gap:6px; }
+
+    .watched-triangle {
+      width: 0;
+      height: 0;
+      border-top: 4px solid transparent;
+      border-bottom: 4px solid transparent;
+      border-left: 7px solid var(--text-muted);
+      opacity: 0.9;
+      flex-shrink: 0;
+      margin-left: 2px;
+      transform: rotate(180deg);
+      transform-origin: center;
+    }
+    .weiter-btn { width: 100%; background: none; border: 1px dashed var(--border-color); color: var(--text-muted); font-size: 11px; padding: 4px; margin-top: 8px; border-radius: 4px; }
+    .weiter-btn:hover { background-color: var(--hover-bg); color: var(--text-main); }
+
+    .sidebar-footer-toggle {
+        height: 24px;
+        background-color: var(--bg-toggle);
+        border-top: 1px solid var(--border-color);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        cursor: grab;
+        color: var(--text-muted);
+        transition: background-color 0.2s, color 0.2s;
+        flex-shrink: 0;
+        font-size: 12px;
+        z-index: 1002;
+        box-sizing: content-box;
+        touch-action: none;
+        margin-top: auto;
+    }
+    .sidebar-footer-toggle:hover { background-color: var(--hover-bg); }
+    .sidebar-footer-toggle:active { cursor: grabbing; }
+
+    /* Toggle arrow in the footer handle */
+    .sidebar-footer-toggle i {
+        font-size: 14px;
+        color: #888;
+        transition: color 0.3s;
+    }
+    .sidebar-footer-toggle:hover i { color: var(--bvg-yellow); }
+    body.light-mode .sidebar-footer-toggle:hover i { color: #d4c800; }
+
+    /* Settings Modal */
+    .settings-modal-overlay { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background-color: rgba(0,0,0,0.6); z-index: 5000; display: flex; align-items: center; justify-content: center; backdrop-filter: blur(4px); padding: 20px; }
+    .settings-modal { background-color: var(--bg-modal); width: 100%; max-width: 360px; max-height: 85vh; border-radius: 12px; display: flex; flex-direction: column; box-shadow: 0 10px 25px rgba(0,0,0,0.5); border: 1px solid var(--border-color); color: var(--text-main); overflow: hidden; }
+    .settings-header { padding: 15px; border-bottom: 1px solid var(--border-color); display: flex; justify-content: space-between; align-items: center; font-weight: 700; font-size: 16px; }
+    .settings-close { background: none; border: none; color: var(--text-muted); font-size: 18px; cursor: pointer; }
+    .settings-close:hover { color: var(--text-main); }
+    .settings-content { padding: 15px; overflow-y: auto; }
+    .settings-section { margin-bottom: 20px; }
+    .settings-section-title { font-size: 12px; text-transform: uppercase; color: var(--text-muted); letter-spacing: 1px; margin-bottom: 10px; font-weight: 700; }
+
+    .control-row-split { display: flex; justify-content: space-between; align-items: stretch; width: 100%; margin-bottom: 10px; gap: 8px; height: 42px; }
+    .theme-group { display: flex; background-color: var(--bg-input); border: 1px solid var(--border-color); border-radius: 8px; padding: 2px; flex: 3; }
+    .btn-independent { flex: 1; background-color: var(--bg-input); border: 1px solid var(--border-color); border-radius: 8px; color: var(--text-muted); display: flex; align-items: center; justify-content: center; cursor: pointer; padding: 0; transition: all 0.2s; height: 100%; }
+    .btn-independent:hover { background-color: var(--hover-bg); color: var(--text-main); border-color: var(--bvg-yellow); }
+    .btn-independent.active { background-color: var(--bg-card); color: var(--text-main); border-color: #999; }
+    .icon-btn { flex: 1; border: none; background: transparent; color: var(--text-muted); padding: 0; font-size: 14px; border-radius: 6px; cursor: pointer; transition: all 0.2s; display: flex; align-items: center; justify-content: center; height: 100%; }
+    .icon-btn:hover { color: var(--text-main); background-color: rgba(255,255,255,0.05); }
+    .icon-btn.active { background-color: var(--bg-card); color: var(--text-main); box-shadow: 0 1px 3px rgba(0,0,0,0.1); border: 1px solid var(--border-color); }
+    .icon-btn.active-led { background-color: #000; color: #ffaa00; border: 1px solid #ffaa00; text-shadow: 0 0 4px #ffaa00; }
+
+    /* Mosaic-style LED icon */
+    .mosaic-led-icon {
+      width: 16px;
+      height: 16px;
+      display: inline-block;
+      border-radius: 3px;
+      background:
+        linear-gradient(#ffaa00 0 0) 0 0/4px 4px,
+        linear-gradient(#ffaa00 0 0) 6px 0/4px 4px,
+        linear-gradient(#ffaa00 0 0) 12px 0/4px 4px,
+        linear-gradient(#ffaa00 0 0) 0 6px/4px 4px,
+        linear-gradient(#ffaa00 0 0) 6px 6px/4px 4px,
+        linear-gradient(#ffaa00 0 0) 12px 6px/4px 4px,
+        linear-gradient(#ffaa00 0 0) 0 12px/4px 4px,
+        linear-gradient(#ffaa00 0 0) 6px 12px/4px 4px,
+        linear-gradient(#ffaa00 0 0) 12px 12px/4px 4px;
+      background-repeat: no-repeat;
+      opacity: 0.85;
+    }
+
+    /* Draw a diagonal slash over the clock icon when disabled */
+    .btn-independent { position: relative; }
+    .clock-slash {
+      position: absolute;
+      width: 18px;
+      height: 2px;
+      background: currentColor;
+      opacity: 0.8;
+      transform: rotate(-28deg);
+      border-radius: 2px;
+      pointer-events: none;
+      /* center over icon */
+      left: 50%;
+      top: 50%;
+      margin-left: -9px;
+      margin-top: -1px;
+    }
+
+    body.light-mode .mosaic-led-icon { opacity: 0.7; }
+
+    .reset-icon-btn { background-color: transparent !important; background: transparent !important; border: none !important; color: var(--text-muted); font-size: 10px; padding: 0 4px; cursor: pointer; transition: color 0.2s; display: flex; align-items: center; justify-content: center; appearance: none; -webkit-appearance: none; }
+    .reset-icon-btn:hover { color: var(--bvg-yellow); background: transparent !important; }
+    body.light-mode .reset-icon-btn:hover { color: #d4c800; }
+
+    .modal-filter-row { display: flex; gap: 8px; align-items: center; margin-bottom: 10px; flex-wrap: nowrap !important; justify-content: space-between; }
+    .modal-filter-row .search-input-wrapper { flex: 1; min-width: 60px; /* Allow shrinking */ }
+    .filter-group { flex-shrink: 0; display: flex; gap: 4px; }
+
+    .line-filter-list {
+        display: grid;
+        grid-template-columns: repeat(5, 1fr);
+        gap: 6px;
+        margin-top: 10px;
+    }
+    .line-toggle {
+        background-color: var(--bg-input);
+        border: 1px solid var(--border-color);
+        color: var(--text-muted);
+        padding: 5px;
+        border-radius: 4px;
+        font-size: 11px;
+        cursor: pointer;
+        text-align: center;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 4px;
+        font-family: 'Red Hat Mono', monospace;
+        font-weight: bold;
+        min-width: 0;
+    }
+    .line-toggle.active { background-color: var(--bg-card); color: var(--text-main); border-color: #666; }
+    .line-toggle.hidden-line { opacity: 0.5; text-decoration: line-through; }
+
+    .line-toggle-title { line-height: 1.1; }
+
+    .terminal-chip-row {
+        width: 100%;
+        display: flex;
+        flex-wrap: wrap;
+        gap: 4px;
+        justify-content: center;
+    }
+
+    .terminal-chip {
+        max-width: 100%;
+        padding: 1px 6px;
+        border-radius: 999px;
+        font-size: 9px;
+        font-weight: 700;
+        background: rgba(0,0,0,0.18);
+        border: 1px solid rgba(255,255,255,0.12);
+        color: var(--text-sub);
+        line-height: 1.5;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        user-select: none;
+    }
+
+    .terminal-chip.excluded {
+        opacity: 0.35;
+        text-decoration: line-through;
+    }
+
+
+    /* Map UI */
+    .rss-icon { color: var(--bvg-yellow); transition: color 0.3s; }
+
+    .station-tooltip { background-color: rgba(30, 30, 30, 0.95); border: 1px solid var(--bvg-yellow); color: #fff; font-weight: bold; border-radius: 4px; box-shadow: 0 4px 8px rgba(0,0,0,0.4); font-size: 12px; padding: 4px 8px; display: flex; align-items: center; gap: 6px; margin-bottom: 0 !important; position: relative; }
+    .leaflet-tooltip-top:before { display: none; }
+    .station-tooltip::after { content: ''; position: absolute; bottom: -15px; left: 50%; transform: translateX(-50%); width: 2px; height: 15px; background-color: var(--bvg-yellow); z-index: -1; }
+
+    /* --- VEHICLE LABEL POSITIONING (Connected Style) --- */
+    .vehicle-popup .leaflet-popup-content-wrapper {
+        background-color: rgba(30, 30, 30, 0.95);
+        border: 1px solid var(--bvg-yellow);
+        border-radius: 4px;
+        padding: 0;
+        box-shadow: 0 4px 12px rgba(0,0,0,0.6);
+        color: #fff;
+        margin-bottom: 0;
+        position: relative;
+        overflow: visible;
+    }
+    .vehicle-popup .leaflet-popup-content { margin: 6px 10px; font-weight: bold; font-size: 12px; line-height: 1.4; text-align: center; white-space: nowrap; display: flex; align-items: center; gap: 6px; }
+    .vehicle-popup-badge { font-family: 'Red Hat Mono', monospace; font-feature-settings: "tnum"; font-weight: bold; }
+    .vehicle-popup .leaflet-popup-tip-container { display: none; }
+
+    .vehicle-popup .leaflet-popup-content-wrapper::after {
+        content: '';
+        position: absolute;
+        bottom: -15px;
+        left: 50%;
+        transform: translateX(-50%);
+        width: 2px;
+        height: 15px;
+        background-color: var(--bvg-yellow);
+    }
+
+    .vehicle-popup a.leaflet-popup-close-button { display: none; }
+    .station-pos-marker { background-color: var(--bvg-yellow); border: 3px solid #ffffff; border-radius: 50%; width: 20px; height: 20px; box-shadow: 0 0 15px rgba(240, 228, 0, 0.8); box-sizing: border-box; }
+    .vehicle-marker-wrapper { position: relative; width: 32px; height: 32px; display: flex; align-items: center; justify-content: center; }
+    .vehicle-direction-arrow { position: absolute; top: 50%; left: 50%; z-index: 9; width: 32px; height: 32px; transform-origin: 50% 50%; pointer-events: none; }
+    .vehicle-direction-arrow::before { content: ""; position: absolute; top: -5px; left: 50%; width: 0; height: 0; transform: translateX(-50%); border-left: 5px solid transparent; border-right: 5px solid transparent; border-bottom: 13px solid #ffffff; filter: drop-shadow(0 1px 3px rgba(0,0,0,0.7)); }
+    .vehicle-direction-arrow::after { content: ""; position: absolute; top: -1px; left: 50%; width: 0; height: 0; transform: translateX(-50%); border-left: 3px solid transparent; border-right: 3px solid transparent; border-bottom: 8px solid rgba(20, 20, 20, 0.55); }
+    .vehicle-marker { position: relative; z-index: 10; display: flex; align-items: center; justify-content: center; color: white; font-family: 'Red Hat Mono', monospace; font-feature-settings: "tnum"; font-weight: bold; font-size: 10px; border-radius: 50%; box-shadow: 0 2px 5px rgba(0,0,0,0.4); border: 2px solid white; width: 28px; height: 28px; background-color: #555; cursor: pointer !important; pointer-events: auto; }
+
+    .marker-bus { background-color: #A5027D; } .marker-tram { background-color: #CC0000; } .marker-subway { background-color: var(--ubahn-blue); } .marker-suburban { background-color: #008D4F; } .marker-regional { background-color: var(--db-red); } .marker-express { background-color: #fff; color: #333; border-color: #999; }
+    .floating-menu { position: absolute; z-index: 2000; display: flex; gap: 4px; background-color: rgba(30, 30, 30, 0.85); backdrop-filter: blur(10px); padding: 6px; border-radius: 50px; border: 1px solid rgba(255, 255, 255, 0.15); box-shadow: var(--shadow-soft); transition: all 0.3s; }
+    .top-right-zoom { top: 20px; right: 20px; flex-direction: column; padding: 6px; }
+    body.light-mode .floating-menu { background-color: rgba(255, 255, 255, 0.9); border: 1px solid rgba(0,0,0,0.1); box-shadow: 0 2px 10px rgba(0,0,0,0.1); }
+    .menu-btn { width: 38px; height: 38px; border-radius: 50%; background-color: transparent; color: #ccc; border: none; cursor: pointer; display: flex; align-items: center; justify-content: center; transition: all 0.2s ease; font-size: 14px; flex-shrink: 0; }
+    body.light-mode .menu-btn { color: #555; }
+    .menu-btn:hover { background-color: rgba(255, 255, 255, 0.15); color: var(--bvg-yellow); transform: scale(1.05); }
+    body.light-mode .menu-btn:hover { background-color: rgba(0, 0, 0, 0.05); color: #d4c800; }
+
+    .settings-content .search-dropdown {
+        position: absolute !important; top: 100% !important; left: 0 !important; right: 0 !important;
+        width: 100% !important; border-top: 1px solid var(--border-color); box-shadow: none; margin-top: 0;
+        border-radius: 0 0 6px 6px; max-height: 200px; overflow-y: auto; display: block;
+        background-color: var(--bg-dropdown); z-index: 2000;
+    }
+
+    /* LED Mode */
+    .led-mode .section-info { background-color: #000000 !important; border-top: 2px solid #333; }
+    .led-mode .current-time { font-family: 'VT323', monospace !important; color: #ffaa00 !important; font-size: 24px !important; letter-spacing: 2px; text-shadow: 0 0 5px rgba(255, 170, 0, 0.5); }
+    .led-mode .form-control-dark { background-color: #000 !important; border-color: #555 !important; color: #ffaa00 !important; font-family: 'VT323', monospace !important; font-size: 18px !important; letter-spacing: 1px; }
+    .led-mode .settings-btn { background-color: #000 !important; border-color: #555 !important; color: #ffaa00 !important; }
+    .led-mode .stops-dashboard-tabs { background: #000 !important; border-color: #333 !important; }
+    .led-mode .stops-tab { background: transparent !important; color: #cc8800 !important; font-family: 'VT323', monospace !important; font-size: 18px !important; letter-spacing: 1px; }
+    .led-mode .stops-tab.active { background: #111 !important; color: #ffaa00 !important; border: 1px solid #ffaa00 !important; box-shadow: 0 0 6px rgba(255,170,0,0.25); }
+    .led-mode .stops-dashboard-item { background: #000 !important; border-color: #333 !important; }
+    .led-mode .stops-name { font-family: 'VT323', monospace !important; color: #ffaa00 !important; font-size: 18px !important; text-transform: uppercase; letter-spacing: 0.5px; }
+    .led-mode .mini-action-btn { background: #000 !important; border-color: #555 !important; color: #ffaa00 !important; }
+    .led-mode .mini-action-btn:hover { background: #111 !important; }
+    .led-mode .mini-action-btn .fa-star { filter: drop-shadow(0 0 4px rgba(255,170,0,0.35)); }
+    .led-mode .bus-card { background-color: #000000 !important; border-bottom: 1px dashed #333; border-left: none !important; border-radius: 0 !important; margin-bottom: 0; box-shadow: none; }
+    .led-mode .bus-card.cancelled { opacity: 0.65; }
+    .led-mode .bus-card.cancelled .line-badge { background-color: transparent !important; color: #ffaa00 !important; }
+    .led-mode .bus-card:hover { background-color: #111 !important; }
+    .led-mode .dest-text { font-family: 'VT323', monospace !important; font-size: 20px !important; color: #ffaa00 !important; text-transform: uppercase; letter-spacing: 1px; }
+    .led-mode .line-badge { background-color: transparent !important; color: #ffaa00 !important; border: 1px solid #ffaa00; font-family: 'VT323', monospace !important; font-size: 18px !important; border-radius: 2px; padding: 0 4px; }
+    .led-mode .time-large { font-family: 'VT323', monospace !important; color: #ffaa00 !important; font-size: 22px !important; }
+    .led-mode .time-sub { font-family: 'VT323', monospace !important; color: #cc8800 !important; font-size: 16px !important; }
+    .led-mode .station-info-label { font-family: 'VT323', monospace !important; color: #cc8800 !important; text-transform: uppercase; }
+    .led-mode .status-green { background-color: #ffaa00; animation: none; box-shadow: none; }
+    .led-mode .status-orange { background-color: #ffaa00; animation: none; box-shadow: none; }
+    .led-mode .status-red { background-color: #ff3333; animation: none; box-shadow: none; }
+    .led-mode .status-static { background-color: #555; }
+    .led-mode .stopover-container { background-color: #111; border-top: 1px dashed #333; }
+    .led-mode .stopover-time, .led-mode .stopover-name { font-family: 'VT323', monospace !important; color: #ffaa00 !important; font-size: 18px !important; text-transform: uppercase; }
+    .led-mode .stopover-node { background-color: #ffaa00 !important; box-shadow: 0 0 6px rgba(255,170,0,0.35); }
+    .led-mode .stopover-node.node-future { background-color: #553300 !important; box-shadow: none; }
+    .led-mode .stopover-node.blink { background-color: #ffaa00 !important; box-shadow: 0 0 6px rgba(255,170,0,0.35); }
+    .led-mode .watched-triangle { border-left-color: #ffaa00; filter: drop-shadow(0 0 4px rgba(255,170,0,0.35)); }
+    .led-mode .weiter-btn { border-color: #ffaa00 !important; color: #ffaa00 !important; font-family: 'VT323', monospace !important; font-size: 18px !important; letter-spacing: 1px; }
+    .led-mode .weiter-btn:hover { background-color: #111 !important; }
+
+
+    /* LED Mode Second Row Info (Platform & Station Name) */
+    .led-mode .card-sub-info { font-family: 'VT323', monospace !important; color: #cc8800 !important; font-size: 15px !important; text-transform: uppercase; letter-spacing: 0.5px; }
+    .led-mode .prediction-chip { border: none; background: transparent; padding: 0; font-size: 15px; color: #ffaa00; }
+
+    /* New Route Stop Label */
+    .route-stop-label {
+        background: transparent !important;
+        border: none !important;
+        box-shadow: none !important;
+        font-family: 'Red Hat Mono', monospace;
+        font-size: 10px;
+        font-weight: bold;
+        color: var(--text-main);
+        text-shadow: 0 0 3px var(--bg-body); /* Outline effect */
+        padding: 0;
+        z-index: 1000 !important;
+    }
+
+    /* API Source Badge - REMOVED VISIBILITY FOR CLEANER LOOK */
+    .api-source-badge { display: none; }
+
+  </style>
+</head>
+<body>
+  <div id="app" v-cloak>
+    <!-- Settings Modal -->
+    <div class="settings-modal-overlay" v-if="showSettings" @click.self="showSettings = false">
+        <div class="settings-modal">
+            <div class="settings-header">
+                <span>{{ t.settings }}</span>
+                <button class="settings-close" @click="showSettings = false"><i class="fas fa-times"></i></button>
+            </div>
+            <div class="settings-content">
+                <!-- Section 0: Anzeige & Sprache -->
+                <div class="settings-section">
+                    <div class="settings-section-title">{{ t.displayLang }}</div>
+
+                    <div class="control-row-split">
+                        <div class="theme-group">
+                            <button class="icon-btn" :class="{ active: currentTheme === 'light' }" @click="setTheme('light')" :title="t.light">
+                                <i class="fas fa-sun"></i>
+                            </button>
+                            <button class="icon-btn" :class="{ active: currentTheme === 'dark' }" @click="setTheme('dark')" :title="t.dark">
+                                <i class="fas fa-moon"></i>
+                            </button>
+                            <button class="icon-btn" :class="{ 'active active-led': currentTheme === 'led' }" @click="setTheme('led')" title="LED Mode">
+                                <span class="mosaic-led-icon" aria-hidden="true"></span>
+                            </button>
+                        </div>
+                        <button class="btn-independent" :class="{ active: !isTimebarHidden }" @click="toggleTimebar" title="Time Bar">
+                            <i class="fas" :class="isTimebarHidden ? 'fa-clock' : 'fa-clock'"></i>
+                            <span v-if="isTimebarHidden" class="clock-slash" aria-hidden="true"></span>
+                        </button>
+                        <button class="btn-independent" @click="toggleLang" title="Sprache">
+                            <span style="font-weight: 900; font-size: 11px;">{{ currentLang.toUpperCase() }}</span>
+                        </button>
+                    </div>
+
+                    <div class="mt-3">
+                        <div class="settings-section-title d-flex justify-content-between">
+                            <span>{{ t.timeSpan }}</span>
+                            <span style="color: var(--text-main)">{{ duration }} Min</span>
+                        </div>
+                        <input type="range" v-model.number="duration" min="5" max="120" step="5" @change="onDurationChange">
+                    </div>
+                </div>
+
+                <!-- Section 1: Manage Stations -->
+                <div class="settings-section">
+                    <div class="settings-section-title d-flex justify-content-between align-items-center">
+                        <span>{{ t.watchedStations }}</span>
+                        <button class="reset-icon-btn" @click="(station1 || station2) && resetStations()" :title="t.reset" :style="{ opacity: (station1 || station2) ? 1 : 0.35, cursor: (station1 || station2) ? 'pointer' : 'default' }">
+                            <i class="fas fa-undo-alt"></i>
+                        </button>
+                    </div>
+
+                    <!-- Slot 1 (Synced with Main) -->
+                    <div class="mb-2">
+                        <div class="search-input-wrapper">
+                            <input
+                              class="form-control-dark"
+                              type="text"
+                              :placeholder="t.searchPlaceholder"
+                              v-model="s1Query"
+                              @input="onS1Input"
+                            >
+                            <!-- Show 'X' if there is text -->
+                            <button v-if="s1Query" @click="clearStation(1)" class="input-action-btn clear-btn">
+                                <i class="fas fa-times"></i>
+                            </button>
+                            <div v-if="s1Results.length > 0" class="search-dropdown">
+                                <div class="search-item" v-for="s in s1Results" :key="s.id" @click="setStation(1, s)">
+                                     {{ cleanName(s.name) }} <i class="fas fa-plus text-muted"></i>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Slot 2 -->
+                    <div class="mb-2">
+                        <div class="search-input-wrapper">
+                            <input
+                              class="form-control-dark"
+                              type="text"
+                              :placeholder="t.addPlaceholder"
+                              v-model="s2Query"
+                              @input="onS2Input"
+                              :disabled="!station1"
+                              :style="!station1 ? { opacity: 0.45, cursor: 'not-allowed' } : {}"
+                            >
+                            <button v-if="s2Query" @click="clearStation(2)" class="input-action-btn clear-btn">
+                                <i class="fas fa-times"></i>
+                            </button>
+                            <div v-if="s2Results.length > 0" class="search-dropdown">
+                                <div class="search-item" v-for="s in s2Results" :key="s.id" @click="setStation(2, s)">
+                                     {{ cleanName(s.name) }} <i class="fas fa-plus text-muted"></i>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Section 2: Line Filter & Vehicle Types -->
+                <div class="settings-section">
+                    <div class="settings-section-title d-flex justify-content-between align-items-center">
+                        <span>{{ t.watchedLines }}</span>
+                        <button class="reset-icon-btn" @click="hasLineFilterChanges && resetLineFilters()" :title="t.reset" :style="{ opacity: hasLineFilterChanges ? 1 : 0.35, cursor: hasLineFilterChanges ? 'pointer' : 'default' }">
+                            <i class="fas fa-undo-alt"></i>
+                        </button>
+                    </div>
+
+                    <div class="modal-filter-row">
+                         <div class="filter-group">
+                            <button class="type-btn btn-s" :class="{ active: isTypeActive('suburban') }" @click="toggleType('suburban')">S</button>
+                            <button class="type-btn btn-u" :class="{ active: isTypeActive('subway') }" @click="toggleType('subway')">U</button>
+                            <button class="type-btn btn-tram" :class="{ active: isTypeActive('tram') }" @click="toggleType('tram')">Tram</button>
+                            <button class="type-btn btn-bus" :class="{ active: isTypeActive('bus') }" @click="toggleType('bus')">Bus</button>
+                            <button class="type-btn btn-re" :class="{ active: isTypeActive('regional') }" @click="toggleType('regional')">RE</button>
+                         </div>
+                         <button
+                           class="type-btn btn-terminal"
+                           :class="{ active: terminalFilterEnabled }"
+                           @click="isTerminalFilterActive = !isTerminalFilterActive"
+                           title="Terminal"
+                         >
+                           <i class="fas fa-flag"></i>
+                         </button>
+                    </div>
+
+                    <div class="line-filter-list">
+                        <div
+                          v-for="lineName in filteredLineList"
+                          :key="lineName"
+                          class="line-toggle"
+                          :class="{ 'active': !excludedLines.has(lineName), 'hidden-line': excludedLines.has(lineName) }"
+                          @click="toggleLineExclusion(lineName)"
+                        >
+                          <div class="line-toggle-title">{{ lineName }}</div>
+
+                          <!-- Terminal filter: only show when there are <= 4 lines -->
+                          <div v-if="terminalFilterEnabled && terminalsByLine[lineName] && terminalsByLine[lineName].length" class="terminal-chip-row" @click.stop>
+                            <span
+                              v-for="terminal in terminalsByLine[lineName]"
+                              :key="terminal"
+                              class="terminal-chip"
+                              :class="{ 'excluded': isTerminalExcluded(lineName, terminal) }"
+                              @click.stop="toggleTerminalExclusion(lineName, terminal)"
+                              :title="terminal"
+                            >
+                              {{ terminal }}
+                            </span>
+                          </div>
+                        </div>
+                    </div>
+                    <div v-if="filteredLineList.length === 0" class="text-muted small text-center mt-2">
+                        {{ t.noLinesFound }}
+                    </div>
+                </div>
+
+                <!-- Footer -->
+                <div class="mt-4 text-center" style="font-size: 10px; line-height: 1.4; border-top: 1px solid var(--border-color); padding-top: 10px; color: #aaaaaa;">
+                    <div>{{ t.dataSource }}: <a href="https://daten.berlin.de/datensaetze/vbb-fahrplandaten-via-gtfs">VBB Verkehrsverbund Berlin-Brandenburg GmbH</a> · <a href="https://production.gtfsrt.vbb.de/">GTFS-RT</a> · <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a> (bearbeitet) · Radar <a href="https://v6.bvg.transport.rest" target="_blank" style="color: inherit; text-decoration: underline;">v6.bvg.transport.rest</a></div>
+                    <div>{{ t.disclaimer }}</div>
+                    <div><a href="https://github.com/iwaszm/bsm" target="_blank" style="color: inherit; text-decoration: underline;">GitHub Repo</a></div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Left Sidebar with Touch Events -->
+    <div
+        class="sidebar"
+        ref="sidebarRef"
+        :class="[
+            sidebarMobileClass,
+            { 'full-mode': !showMap, 'led-mode': isLedMode, 'font-large': isLargeFont, 'is-dragging': isDragging }
+        ]"
+    >
+
+      <!-- 1. Header -->
+      <div class="sidebar-header" :class="{ 'hidden': isTimebarHidden }">
+          <div class="current-time">
+              {{ currentTime }}
+              <i v-if="networkError" class="fas fa-rss ms-2 blink-error" :title="departureErrorText || t.noSignal"></i>
+          </div>
+      </div>
+
+      <!-- 2. Search Section -->
+      <div class="section-search">
+        <div class="main-search-row">
+            <div class="search-input-wrapper">
+              <input
+                class="form-control-dark"
+                :aria-label="t.searchPlaceholder" type="text"
+                :placeholder="t.searchPlaceholder"
+                v-model="mainSearchQuery"
+                @input="onMainInput"
+                @focus="onMainFocus"
+                @blur="onMainBlur"
+              />
+              <!-- locate button moved to dashboard (In der Nähe tab) -->
+              <button v-if="mainSearchQuery" @click="resetStations()" class="input-action-btn clear-btn">
+                <i class="fas fa-times"></i>
+              </button>
+            </div>
+            <button class="settings-btn" @click="showSettings = true" :title="t.settings">
+                <i class="fas fa-sliders-h"></i>
+            </button>
+        </div>
+
+        <!-- Search Results Dropdown -->
+        <div class="search-dropdown" v-if="isMainDropdownVisible">
+          <!-- Typed search results (takes precedence) -->
+          <template v-if="displaySearchResults.length > 0">
+            <div
+              class="search-item" tabindex="0" @keydown.enter="selectStation(station)"
+              v-for="station in displaySearchResults"
+              :key="station.id"
+              @click="selectStation(station)"
+            >
+              <div><i class="fas fa-map-marker-alt me-2" style="opacity: 0.6"></i>{{ cleanName(station.name) }}</div>
+              <button
+                class="star-btn"
+                :class="{ 'starred': isStarred(station.id) }"
+                @click.stop="toggleStar(station)"
+                :title="t.favorites"
+              >
+                <i class="fas fa-star"></i>
+              </button>
+            </div>
+          </template>
+
+          <!-- Favorites/Nearby moved to dashboard -->
+        </div>
+      </div>
+
+      <!-- 3. Info List (Flexible) -->
+      <div
+        class="section-info"
+        :class="infoStateClass"
+        ref="infoSectionRef"
+        @touchstart="onPullStart"
+        @touchmove="onPullMove"
+        @touchend="onPullEnd"
+      >
+        <!-- Pull To Refresh Indicator -->
+        <div class="pull-indicator" :style="{ opacity: pullOpacity, transform: `translateY(${pullTranslate}px)` }">
+            <i class="fas fa-sync-alt" :class="{ 'fa-spin': isRefreshing }"></i>
+        </div>
+
+        <div v-if="loading && !isRefreshing" class="text-center py-4">
+          <div class="spinner-border text-warning" role="status"></div>
+          <div class="mt-2 small" style="color: var(--text-muted)">{{ t.loading }}</div>
+        </div>
+
+        <div v-else-if="departures.length === 0 && !loading && watchedStations.length > 0" class="text-center py-4 text-muted">
+           <small>{{ departuresError ? departureErrorText : t.noDepartures.replace('{t}', duration) }}</small>
+        </div>
+
+        <div v-if="watchedStations.length > 0 && departureStatusText" class="text-center small px-2 pb-2" :style="{ color: departuresIsStale ? '#ffaa00' : 'var(--text-muted)' }">
+           <span>{{ departureStatusText }}</span>
+           <span v-if="departuresError"> · {{ departureErrorText }}</span>
+        </div>
+
+        <!-- Dashboard: show Nearby/Favorites stops when no station is selected -->
+        <div v-else-if="!station1 && !station2" class="stops-dashboard">
+          <div class="stops-dashboard-tabs">
+            <button class="stops-tab" :class="{ active: dashboardStopsTab === 'pilot' }" @click="dashboardStopsTab='pilot'">{{ currentLang==='de'?'12 Bezirke':'12 districts' }}</button>
+            <button class="stops-tab" :class="{ active: dashboardStopsTab === 'nearby' }" @click="dashboardStopsTab='nearby'; refreshNearby({ ensureEnabled: true })">{{ t.nearby }}</button>
+            <button class="stops-tab" :class="{ active: dashboardStopsTab === 'favorites' }" @click="dashboardStopsTab='favorites'">{{ t.favorites }}</button>
+          </div>
+
+          <div v-if="dashboardStopsTab === 'pilot'" class="stops-dashboard-list">
+            <div style="font-size:12px;line-height:1.45;color:var(--text-muted)" class="px-2 py-2">{{ currentLang==='de'?'Je ein Busstopp pro Bezirk. Ø zeigt die historische Abweichung ab zwei Messwerten und ±2 Minuten.':'One stop per district. Ø shows typical deviations of at least two minutes after two observations.' }}</div>
+            <div class="stops-dashboard-item" v-for="s in pilotStops" :key="s.id">
+              <button class="stops-name" style="flex:1;text-align:left;background:none;border:0;color:inherit" @click="selectStation(s)">
+                <strong style='color:var(--bvg-yellow)'>{{ s.lines.join(' · ') }}</strong>　{{ s.name }}<br><small style="font-weight:400">{{ s.district }}</small>
+              </button>
+              <button class="star-btn" @click.stop="toggleStar(s)" :aria-label="t.favorites+' '+s.name">
+                <i class="fas fa-star" :style="{color:isStarred(s.id)?'var(--bvg-yellow)':'var(--text-muted)'}"></i>
+              </button>
+            </div>
+          </div>
+          <div v-else-if="dashboardStopsTab === 'nearby'">
+            <div v-if="!isGeoEnabled" class="text-muted small text-center py-4">
+              {{ t.geoTapToLoadNearby }}
+            </div>
+            <div v-else-if="nearbyStations.length === 0" class="text-muted small text-center py-4">
+              {{ t.noNearbyStops.replace('{d}', '1km') }}
+            </div>
+            <div v-else class="stops-dashboard-list">
+              <div class="stops-dashboard-item" v-for="s in nearbyStations" :key="s.id" @click="selectStation(s)">
+                <div class="stops-name">{{ cleanName(s.name) }}</div>
+                <div class="stops-meta">
+                  <span v-if="typeof s.distance === 'number'" style="margin-right:8px;">{{ Math.round(s.distance) }} m</span>
+                  <button class="star-btn" @click.stop="toggleStar(s)" :title="t.favorites">
+                    <i class="fas fa-star" :style="{ color: isStarred(s.id) ? 'var(--bvg-yellow)' : 'var(--text-muted)' }"></i>
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div v-else>
+            <div v-if="starredStations.length === 0" class="text-muted small text-center py-4">
+              Noch keine Favoriten.
+            </div>
+            <div v-else class="stops-dashboard-list">
+              <div class="stops-dashboard-item" v-for="s in starredStations" :key="s.id">
+                <div class="stops-name" @click="selectStation(s)">{{ cleanName(s.name) }}</div>
+                <div class="stops-meta">
+                  <button class="star-btn" @click.stop="toggleStar(s)" :title="t.favorites">
+                    <i class="fas fa-star" style="color: var(--bvg-yellow);"></i>
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div
+          class="bus-card"
+          v-for="dep in departures"
+          :key="dep.uniqueId"
+          :class="[
+            getProductClass(dep.line.product),
+            { 'departed': isDeparted(dep) && !dep.cancelled },
+            { 'cancelled': dep.cancelled }
+          ]"
+        >
+          <div class="card-header" role="button" tabindex="0" @keydown.enter="toggleTrip(dep)" @keydown.space.prevent="toggleTrip(dep)" @click="toggleTrip(dep)">
+            <div class="card-info-left">
+              <!-- Top Row: Line + Destination -->
+              <div class="d-flex align-items-center">
+                <span class="line-badge">{{ dep.line.name }}</span>
+                <div class="dest-text" :title="cleanName(dep.direction)">{{ cleanName(dep.direction) }}</div>
+              </div>
+
+              <!-- Bottom Row: Updated Logic with No Wrap -->
+              <div class="d-flex align-items-center mt-1 card-sub-info" style="font-size: 11px; color: var(--text-muted); line-height: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
+
+                 <span v-if="!dep.cancelled" class="me-2">{{ dep.delay == null ? (currentLang==='de'?'Nur Fahrplan':'Schedule only') : ('Live ' + (dep.delay>0?'+':'') + Math.round(dep.delay/60) + ' min') }}</span>
+                 <!-- Multi Station Mode: Show Station Name -->
+                 <span v-if="watchedStations.length > 1" class="me-2">
+                     <i class="fas fa-map-marker-alt me-1" style="opacity: 0.7; font-size: 9px;"></i>{{ cleanName(dep.stationName) }}
+                 </span>
+
+                 <!-- Rail Only: Platform -->
+                 <span v-if="isRail(dep.line.product) && (dep.platform || dep.plannedPlatform)">
+                     Gl. {{ dep.platform || dep.plannedPlatform }}
+                 </span>
+
+                 <span
+                   v-if="shouldShowPrediction(dep)"
+                   class="prediction-chip ms-2"
+                   :class="getPredictionClass(dep.poststadionHistory)"
+                   :title="historyTitle(dep)"
+                 >
+                   <i class="fas fa-chart-line"></i>
+                   {{ formatPredictionTime(dep) }}
+                 </span>
+              </div>
+            </div>
+
+            <div class="card-time-right">
+              <div class="time-large" :class="{ 'cancel-text': dep.cancelled }">
+                {{ dep.cancelled ? t.cancelled : formatTime(dep.when || dep.plannedWhen) }}
+              </div>
+              <div class="time-sub">
+                <span>{{ formatAbsTime(dep.when || dep.plannedWhen) }}</span>
+                <div class="status-dot" :class="getDelayClass(dep)"></div>
+              </div>
+            </div>
+          </div>
+
+          <div v-if="expandedTripId === dep.tripId" class="stopover-container">
+             <small v-if="!dep.cancelled" class="px-2">{{currentLang==='de'?'Fahrplan · ohne Echtzeit':'Scheduled stops'}}</small>
+             <div v-if="dep.cancelled" class="text-center text-danger py-2">
+                 <i class="fas fa-ban me-2"></i>{{ t.cancelledMsg }}
+             </div>
+             <div v-else-if="isTripLoading" class="text-center py-2">
+                <div class="spinner-border spinner-border-sm text-secondary"></div>
+             </div>
+             <div v-else>
+                <div class="stopover-item" v-for="it in stopoverDisplayStops" :key="it.stop.stop.id">
+                   <div class="stopover-time">{{ formatPlannedWithDelay(it.stop) }}</div>
+                   <div class="stopover-node" :class="{ blink: it.isBlink, 'node-future': it.isFuture }"></div>
+                   <div class="stopover-name">
+                     {{ cleanName(it.stop.stop.name) }}
+                     <span v-if="it.isWatched" class="watched-triangle" aria-hidden="true"></span>
+                   </div>
+                </div>
+                <button v-if="currentTripStopovers.length > stopoverLimit" class="weiter-btn" @click.stop="stopoverLimit += 5">{{ t.loadMore }}</button>
+             </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 4. Draggable Handle (Bottom Footer) -->
+      <div
+        class="sidebar-footer-toggle" role="button" tabindex="0" @keydown.enter="toggleInfoState" aria-label="Kartenansicht wechseln"
+        @click="toggleInfoState"
+        title="Ansicht ändern"
+        @touchstart.stop="onDragStart"
+        @touchmove.stop="onDragMove"
+        @touchend.stop="onDragEnd"
+      >
+          <i class="fas" :class="toggleIcon" aria-hidden="true"></i>
+      </div>
+
+    </div>
+
+    <!-- Right Map -->
+    <div class="map-container" :class="{ 'radar-active': isRadarActive }">
+      <div id="map"></div>
+      <span v-if="radarError" role="status" style="position:absolute;bottom:24px;left:8px;z-index:800;background:#222;color:white;padding:6px;border-radius:4px">{{currentLang==='de'?'Radar nicht verfügbar':'Radar unavailable'}}</span>
+      <div class="floating-menu top-right-zoom">
+        <button class="menu-btn" @click="zoomIn" :title="t.zoomIn"><i class="fas fa-plus"></i></button>
+        <button class="menu-btn" @click="zoomOut" :title="t.zoomOut"><i class="fas fa-minus"></i></button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Scripts -->
+  <script src="https://unpkg.com/vue@3/dist/vue.global.js"></script>
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="https://unpkg.com/maplibre-gl@5/dist/maplibre-gl.js"></script>
+  <script src="https://unpkg.com/@maplibre/maplibre-gl-leaflet/leaflet-maplibre-gl.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/axios/dist/axios.min.js"></script>
+
+  <script>
+    if (window.location.protocol === 'file:') {
+      document.body.innerHTML = '<div style="min-height:100vh;display:flex;align-items:center;justify-content:center;background:#222;color:#f5f5f5;font-family:Arial,Helvetica,sans-serif;padding:24px;text-align:center;"><div><h1 style="font-size:22px;margin:0 0 12px;">Bitte den lokalen Server verwenden</h1><p style="margin:0 0 10px;">Diese App braucht den Node-Proxy unter <strong>http://localhost:3000/</strong>. Direktes Öffnen per file:// kann API-Fehler oder Zeichensatzprobleme verursachen.</p><p style="margin:0;color:#bbb;">Starte <code style="color:#fff;">npm.cmd start</code> und öffne dann <code style="color:#fff;">http://localhost:3000/</code>.</p></div></div>';
+    } else {
+      var script = document.createElement('script');
+      script.type = 'module';
+      script.src = './js/main.js';
+      document.body.appendChild(script);
+    }
+  </script>
+</body>
+</html>

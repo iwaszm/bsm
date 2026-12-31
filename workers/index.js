@@ -1,0 +1,82 @@
+import {asset,collect,live,histories,sites} from './data.js'
+import {calendarDays,events,start,today,shift} from './core.js'
+const json=(obj,status=200)=>Response.json(obj,{status,headers:{'cache-control':'no-store','access-control-allow-origin':'*'}})
+const iso=sec=>new Date(sec*1000).toISOString()
+const stop=(id,[name,latitude,longitude,modes])=>({id,name,type:'stop',location:{latitude,longitude},products:Object.fromEntries((modes||[]).map(x=>[x,true]))})
+const fold=s=>s.toLowerCase().replaceAll('ß','ss').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]/g,'')
+async function locations(env,path,q){
+  const stations=await asset(env,'stations')
+  if(path==='/pilot')return json(Object.entries(sites).map(([id,s])=>({...stop(id,stations[id]),...s})))
+  const list=Object.entries(stations).map(([id,data])=>stop(id,data))
+  if(path==='/locations/nearby'){
+    const a=Number(q.get('latitude')),b=Number(q.get('longitude'))
+    for(const s of list)s.distance=Math.hypot((s.location.latitude-a)*111195,(s.location.longitude-b)*111195*Math.cos(a*Math.PI/180))
+    return json(list.filter(s=>s.distance<=1000).sort((a,b)=>a.distance-b.distance).slice(0,80))
+  }
+  const key=fold(q.get('query')||'')
+  return json(list.filter(s=>fold(s.name).includes(key)||s.id===key)
+    .sort((a,b)=>fold(a.name).indexOf(key)-fold(b.name).indexOf(key)||a.name.length-b.name.length).slice(0,10))
+}
+export async function board(env,sid,now,duration){
+  const [shard,cal,routes,rt]=await Promise.all([asset(env,'board'+(Number(sid)%512)),asset(env,'calendar'),asset(env,'routes'),live(env,sid,now)])
+  const rows=events(shard[sid]||[],calendarDays(cal,now),routes,rt,now,duration*60)
+  try{await histories(env,sid,rows)}catch(e){console.error('history',e.message)}
+  return rows.map(r=>({tripId:r.key,plannedWhen:iso(r.planned),when:iso(r.when),direction:r.head,platform:r.platform,
+    line:{name:r.line,product:r.product},delay:r.delay,cancelled:r.status==='cancelled',measured:r.measured,
+    poststadionHistory:r.history?{...r.history,expiresAt:(now+300)*1000}:null}))
+}
+async function trip(env,day,tid){
+  const row=(await asset(env,'trip'+(Number(tid)%128)))[tid]
+  if(!row)return json({error:'trip'},404)
+  const [shape,items]=row,base=start(day)
+  const stopovers=items.map(([seq,s,dep,arr,name,lat,lon])=>({stop:stop(s.split(':')[2],[name,lat,lon]),plannedDeparture:iso(base+dep),plannedArrival:iso(base+arr)}))
+  let coords
+  if(shape)coords=(await asset(env,'shape'+(Number(shape)%128)))[shape]
+  return json({trip:{stopovers,polyline:coords?{type:'LineString',coordinates:coords}:null}})
+}
+async function radar(path,q){
+  const upstream=new URL('https://v6.bvg.transport.rest/')
+  if(path==='/radar'){
+    upstream.pathname='/radar'
+    for(const key of ['north','south','east','west']){
+      const n=Number(q.get(key))
+      if(!Number.isFinite(n)||(['north','south'].includes(key)?n<52.2||n>52.8:n<12.9||n>13.95))return json({},400)
+      upstream.searchParams.set(key,String(n))
+    }
+    for(const [k,v] of Object.entries({results:256,duration:60,frames:3,polylines:false}))upstream.searchParams.set(k,v)
+  }else{
+    upstream.pathname='/trips/'+encodeURIComponent(decodeURIComponent(path.slice('/radar-trip/'.length)))
+    upstream.search='?polyline=true&stopovers=true'
+  }
+  const res=await fetch(upstream,{signal:AbortSignal.timeout(18000),redirect:'manual',cf:{cacheTtl:15,cacheEverything:true}})
+  if(!res.ok)return json({error:'Radar unavailable'},502)
+  return json(await res.json())
+}
+async function handle(request,env){
+  const url=new URL(request.url),q=url.searchParams,path=url.pathname.replace(/^\/api\//,'/')
+  if(request.method!=='GET')return json({},405)
+  const now=Math.floor(Date.now()/1000)
+  if(path==='/version')return env.ASSETS.fetch('https://static.local/version.json')
+  if(path==='/health'){
+    const h=await env.DB.prepare('SELECT day,polls,errors,last_ok,feed_at,trips,updates FROM health ORDER BY day DESC LIMIT 1').first()
+    return json({time:now,collector:h,sites:Object.keys(sites).length})
+  }
+  if(path==='/quality'){
+    const day=q.get('day')||today(now)
+    return json((await env.DB.prepare(`SELECT q.*,COUNT(o.trip) observed,SUM(CASE WHEN o.status='live' THEN 1 ELSE 0 END) live,
+      SUM(CASE WHEN o.status='stale' THEN 1 ELSE 0 END) stale,SUM(CASE WHEN o.status='cancelled' THEN 1 ELSE 0 END) cancelled
+      FROM quality q LEFT JOIN observation o ON q.day=o.day AND q.station=o.station AND q.line=o.line AND q.direction=o.direction
+      WHERE q.day=? GROUP BY q.station,q.line,q.direction`).bind(day).all()).results)
+  }
+  if(['/pilot','/locations','/locations/nearby'].includes(path))return locations(env,path,q)
+  const s=path.match(/^\/stops\/(\d{9})\/departures$/)
+  if(s)return json({departures:await board(env,s[1],now,Math.min(180,Math.max(1,Number(q.get('duration'))||60)))})
+  const t=path.match(/^\/trips\/(\d{8})_(\d{1,15})$/)
+  if(t)return trip(env,t[1],t[2])
+  if(path==='/radar'||path.startsWith('/radar-trip/'))return radar(path,q)
+  return json({error:'Not found'},404)
+}
+export default {
+  async fetch(req,env){try{return await handle(req,env)}catch(e){console.error(e.message);return json({error:'Service unavailable'},503)}},
+  scheduled(event,env,ctx){ctx.waitUntil(collect(env))}
+}

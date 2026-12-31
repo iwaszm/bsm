@@ -1,0 +1,19 @@
+name = "bsm-berlin26"
+main = "workers/index.js"
+compatibility_date = "2026-01-15"
+workers_dev = true
+[assets]
+directory = "./assets"
+binding = "ASSETS"
+run_worker_first = true
+[triggers]
+crons = ["* * * * *"]
+[[d1_databases]]
+binding = "DB"
+database_name = "bsm-berlin26-history"
+database_id = "c768bbdb-76b6-4b34-9813-d9cc2ae2d7a7"
+[[r2_buckets]]
+binding = "LIVE"
+bucket_name = "bsm-berlin26-live"
+[observability]
+enabled = false

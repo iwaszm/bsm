@@ -1,0 +1,87 @@
+{
+  "900002256": {
+    "name": "Poststadion",
+    "district": "Mitte",
+    "lines": [
+      "123",
+      "142"
+    ]
+  },
+  "900019252": {
+    "name": "Wirmerzeile",
+    "district": "Charlottenburg-Wilmersdorf",
+    "lines": [
+      "123"
+    ]
+  },
+  "900027405": {
+    "name": "Pausiner Str.",
+    "district": "Spandau",
+    "lines": [
+      "130"
+    ]
+  },
+  "900064153": {
+    "name": "Hochbergweg",
+    "district": "Steglitz-Zehlendorf",
+    "lines": [
+      "184"
+    ]
+  },
+  "900074701": {
+    "name": "S Lichtenrade",
+    "district": "Tempelhof-Schöneberg",
+    "lines": [
+      "743"
+    ]
+  },
+  "900083208": {
+    "name": "Am Rudower Waldrand",
+    "district": "Neukölln",
+    "lines": [
+      "744"
+    ]
+  },
+  "900093252": {
+    "name": "Waldseeweg",
+    "district": "Reinickendorf",
+    "lines": [
+      "220"
+    ]
+  },
+  "900120523": {
+    "name": "Modersohnstr.",
+    "district": "Friedrichshain-Kreuzberg",
+    "lines": [
+      "347"
+    ]
+  },
+  "900135013": {
+    "name": "Zepernicker Str.",
+    "district": "Pankow",
+    "lines": [
+      "893"
+    ]
+  },
+  "900150505": {
+    "name": "Leuenberger Str.",
+    "district": "Lichtenberg",
+    "lines": [
+      "294"
+    ]
+  },
+  "900171526": {
+    "name": "Bentschener Weg",
+    "district": "Marzahn-Hellersdorf",
+    "lines": [
+      "192"
+    ]
+  },
+  "900180021": {
+    "name": "Köpenicker Str./Innovationspark",
+    "district": "Treptow-Köpenick",
+    "lines": [
+      "190"
+    ]
+  }
+}
