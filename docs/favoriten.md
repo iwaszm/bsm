@@ -1,6 +1,8 @@
 # Favoriten auf der Karte
 
-Die öffentliche Website speichert die Favoritenliste unter `bvg_fav_stations` im Browser. Sie enthält Haltestellennummer, Namen, Typ und Koordinaten. Ein Stern öffnet dieselbe Einzelauswahl wie die Favoritenliste. Eine zuvor angezeigte zweite Station entfällt. Das Hinzufügen und Entfernen von Sternen verändert weder die Ansicht noch die laufende Routenanzeige. Fehlen Koordinaten, fragt die App über die normale Haltestellensuche die Nummer ab.
+Die öffentliche Website speichert die Favoritenliste unter `bvg_fav_stations` im Browser. Sie enthält Haltestellennummer, Namen, Typ und Koordinaten. Ein gelbes H-Schild öffnet dieselbe Einzelauswahl wie die Favoritenliste. Eine zuvor angezeigte zweite Station entfällt. Das Hinzufügen und Entfernen von Sternen verändert weder die Ansicht noch die laufende Routenanzeige. Fehlen Koordinaten, fragt die App über die normale Haltestellensuche die Nummer ab.
+
+Die zwölf Haltestellen der Bezirke werden einmalig hinter den eigenen Favoriten ergänzt. Bereits vorhandene Stationen werden nicht doppelt hinzugefügt. Entfernte Einträge bleiben nach einem Neustart entfernt. Automatisch hinzugefügte Haltestellen zählen nicht zur Statistik. Erst nach Entfernen und erneutem manuellen Speichern gelten sie als eigene Favoriten.
 
 ## Statistik im lokalen Test
 

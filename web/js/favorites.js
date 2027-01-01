@@ -1,4 +1,5 @@
 export const listKey='bvg_fav_stations'
+const seededKey='bsm_default_stops_v1'
 const statsKey='bsm_favorite_sync_v1'
 export function readStars(){
   try{
@@ -10,11 +11,21 @@ export function readStars(){
 function token(){
   return Array.from(crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,'0')).join('')
 }
+// Defaults are local conveniences, never votes for extending data collection.
+export function addDefaults(list,pilot){
+  const known=new Set(list.map(s=>s.id))
+  for(const s of pilot){
+    if(known.has(s.id))continue
+    known.add(s.id)
+    list.push({...s,preset:true})
+  }
+}
 export function initialState(stars){
+  stars=stars.filter(s=>!s.preset)
   return {enabled:true,legacy:stars.map(s=>s.id),prompt:stars.length>0,entries:{}}
 }
 export function reconcile(state,stars){
-  const wanted=new Set(stars.map(s=>s.id))
+  const wanted=new Set(stars.filter(s=>!s.preset).map(s=>s.id))
   state.legacy=state.legacy.filter(id=>wanted.has(id))
   if(!state.legacy.length)state.prompt=false
   for(const id of state.legacy)wanted.delete(id)
@@ -48,11 +59,22 @@ export function favoriteController(stars,ui){
       if(state)save(reconcile(state,list))
     }).then(flush).catch(()=>{ui.value.error=true})
   }
+  function seed(pilot){
+    if(!Array.isArray(pilot)||!pilot.length||pilot.some(s=>!/^\d{9}$/.test(s?.id)||!s.name))return
+    return lock(()=>{
+      if(localStorage.getItem(seededKey))return
+      const list=readStars()
+      addDefaults(list,pilot)
+      localStorage.setItem(listKey,JSON.stringify(list))
+      localStorage.setItem(seededKey,'1')
+      stars.value=list
+    }).catch(()=>{ui.value.error=true})
+  }
   function toggle(s){
     return change(list=>{
       const i=list.findIndex(x=>x.id===s.id)
       if(i>=0)list.splice(i,1)
-      else list.push({id:s.id,name:s.name,location:s.location,type:s.type})
+      else list.unshift({id:s.id,name:s.name,location:s.location,type:s.type})
       localStorage.setItem(listKey,JSON.stringify(list))
       stars.value=list
     })
@@ -124,7 +146,7 @@ export function favoriteController(stars,ui){
     window.addEventListener('online',connect)
     connect()
   }
-  return {start,toggle,
+  return {start,toggle,seed,
     setEnabled:value=>change((_,s)=>{s.enabled=value}),
     migrate:accept=>change((_,s)=>{s.prompt=false;if(accept)s.legacy=[]}),
     destroy(){disposed=true;clearTimeout(timer);window.removeEventListener('storage',storage);window.removeEventListener('online',connect)}

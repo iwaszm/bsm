@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import {DatabaseSync} from 'node:sqlite'
 import {readFileSync} from 'node:fs'
 import {favorites} from '../workers/favorites.js'
-import {initialState,reconcile} from '../web/js/favorites.js'
+import {addDefaults,initialState,reconcile} from '../web/js/favorites.js'
 const db = new DatabaseSync(':memory:')
 db.exec(readFileSync('db/favorites.sql','utf8'))
 const origin='http://127.0.0.1:3000'
@@ -64,4 +64,21 @@ test('write rate is bounded',async()=>{
   let result
   for(let i=0;i<61;i++)result=await call({sentAt:now+120},env,now+120)
   assert.equal(result.status,429)
+})
+
+test('defaults preserve manual favorites, never count as user demand or trigger migration',()=>{
+  const existing={id:stationId,name:'Mine'}
+  const list=[existing]
+  const pilot=[{id:stationId},{id:'900100003'}]
+  addDefaults(list,pilot)
+  addDefaults(list,pilot)
+  assert.equal(list.length,2)
+  assert.equal(list[0],existing)
+  assert.equal(list[1].preset,true)
+  const state=initialState(list)
+  assert.deepEqual(state.legacy,[stationId])
+  state.legacy=[]
+  reconcile(state,list)
+  assert.deepEqual(Object.keys(state.entries),[stationId])
+  assert.equal(initialState(list.slice(1)).prompt,false)
 })

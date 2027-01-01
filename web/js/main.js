@@ -158,7 +158,11 @@ import { shouldShowHistory, formatHistory, effective } from './poststadionHistor
 
         // Dashboard (no station selected) tabs
         const pilotStops = ref([]);
-        const dashboardStopsTab = ref('pilot'); // 'nearby' | 'favorites'
+        const favoriteRows = computed(() => {
+          const info=new Map(pilotStops.value.map(s=>[s.id,s]));
+          return starredStations.value.map(s=>info.get(s.id)||s);
+        });
+        const dashboardStopsTab = ref('favorites'); // 'nearby' | 'favorites'
 
 
         const currentTheme = ref('dark');
@@ -318,10 +322,11 @@ import { shouldShowHistory, formatHistory, effective } from './poststadionHistor
           window.addEventListener('online', updateConnection);
           axios.get('/api/pilot').then(({data})=>{
             pilotStops.value=data;
+            favorites.seed(data);
             const requested=new URLSearchParams(location.search).get('station');
             const selected=data.find(s=>s.id===requested);
             if(selected)selectStation(selected);
-          }).catch(()=>{ dashboardStopsTab.value='favorites'; });
+          }).catch(()=>{ /* Cached favorites remain available. */ });
           if (!document.getElementById("map")) return;
           map = L.map("map", { zoomControl: false }).setView([52.5200, 13.4050], 13);
 
@@ -1300,7 +1305,7 @@ import { shouldShowHistory, formatHistory, effective } from './poststadionHistor
           isMainDropdownVisible, displaySearchResults, displayFavoriteResults, displayNearbyResults,
           onMainFocus, onMainBlur,
           nearbyStations, isGeoEnabled, refreshNearby,
-          dashboardStopsTab, pilotStops,
+          dashboardStopsTab, favoriteRows,
           isRadarActive, radarError, cleanName,
           isDarkMode, zoomIn, zoomOut, selectedVehicle, following, toggleFollow, statusLabel,
           infoState, toggleInfoState, infoStateClass, sidebarMobileClass, toggleIcon,

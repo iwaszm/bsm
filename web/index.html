@@ -369,7 +369,7 @@
     /* Segmented toggle (Nearby/Favorites) */
     .stops-dashboard-tabs {
       display: grid;
-      grid-template-columns: repeat(3,minmax(0,1fr));
+      grid-template-columns: repeat(2,minmax(0,1fr));
       gap: 4px;
       margin: 2px 0 10px;
       padding: 2px;
@@ -410,6 +410,10 @@
     }
     .stops-dashboard-item:hover { background: var(--hover-bg); }
     .stops-name { font-weight: 800; color: var(--text-main); font-size: 13px; }
+    .favorite-name { display:flex; flex:1; min-width:0; gap:10px; align-items:center; text-align:left; background:none; border:0; padding:0; }
+    .favorite-name small { display:block; font-size:11px; color:var(--text-muted); font-weight:500; margin-top:2px; }
+    .favorite-line { min-width:5.7em; color:var(--bvg-yellow); font-size:12px; font-variant-numeric:tabular-nums; }
+    body.light-mode .favorite-line { color:#795300; }
     .stops-meta { font-size: 12px; color: var(--text-sub); display:flex; align-items:center; justify-content:flex-end; gap:8px; }
     .mini-action-btn {
       width: 26px;
@@ -1123,23 +1127,11 @@
         <!-- Dashboard: show Nearby/Favorites stops when no station is selected -->
         <div v-else-if="!station1 && !station2" class="stops-dashboard">
           <div class="stops-dashboard-tabs">
-            <button class="stops-tab" :class="{ active: dashboardStopsTab === 'pilot' }" @click="dashboardStopsTab='pilot'">{{ currentLang==='de'?'12 Bezirke':'12 districts' }}</button>
-            <button class="stops-tab" :class="{ active: dashboardStopsTab === 'nearby' }" @click="dashboardStopsTab='nearby'; refreshNearby({ ensureEnabled: true })">{{ t.nearby }}</button>
             <button class="stops-tab" :class="{ active: dashboardStopsTab === 'favorites' }" @click="dashboardStopsTab='favorites'">{{ t.favorites }}</button>
+            <button class="stops-tab" :class="{ active: dashboardStopsTab === 'nearby' }" @click="dashboardStopsTab='nearby'; refreshNearby({ ensureEnabled: true })">{{ t.nearby }}</button>
           </div>
 
-          <div v-if="dashboardStopsTab === 'pilot'" class="stops-dashboard-list">
-            <div style="font-size:12px;line-height:1.45;color:var(--text-muted)" class="px-2 py-2">{{ currentLang==='de'?'Je ein Busstopp pro Bezirk. Ø zeigt die historische Abweichung ab zwei Messwerten und ±2 Minuten.':'One stop per district. Ø shows typical deviations of at least two minutes after two observations.' }}</div>
-            <div class="stops-dashboard-item" v-for="s in pilotStops" :key="s.id">
-              <button class="stops-name" style="flex:1;text-align:left;background:none;border:0;color:inherit" @click="selectStation(s)">
-                <strong style='color:var(--bvg-yellow)'>{{ s.lines.join(' · ') }}</strong>　{{ s.name }}<br><small style="font-weight:400">{{ s.district }}</small>
-              </button>
-              <button class="star-btn" @click.stop="toggleStar(s)" :aria-label="t.favorites+' '+s.name">
-                <i class="fas fa-star" :style="{color:isStarred(s.id)?'var(--bvg-yellow)':'var(--text-muted)'}"></i>
-              </button>
-            </div>
-          </div>
-          <div v-else-if="dashboardStopsTab === 'nearby'">
+          <div v-if="dashboardStopsTab === 'nearby'">
             <div v-if="!isGeoEnabled" class="text-muted small text-center py-4">
               {{ t.geoTapToLoadNearby }}
             </div>
@@ -1161,17 +1153,21 @@
 
           <div v-else>
             <div v-if="starredStations.length === 0" class="text-muted small text-center py-4">
-              Noch keine Favoriten.
+              {{ currentLang==='de'?'Noch keine Favoriten.':'No favorites yet.' }}
             </div>
             <div v-else class="stops-dashboard-list">
-              <div class="stops-dashboard-item" v-for="s in starredStations" :key="s.id">
-                <div class="stops-name" @click="selectStation(s)">{{ cleanName(s.name) }}</div>
+              <div class="stops-dashboard-item" v-for="s in favoriteRows" :key="s.id">
+                <button class="stops-name favorite-name" @click="selectStation(s)">
+                  <span v-if="s.lines && s.district" class="favorite-line">{{ s.lines.join(' · ') }}</span>
+                  <span>{{ cleanName(s.name) }}<small v-if="s.district">{{ s.district }}</small></span>
+                </button>
                 <div class="stops-meta">
-                  <button class="star-btn" @click.stop="toggleStar(s)" :title="t.favorites">
+                  <button class="star-btn" @click.stop="toggleStar(s)" :title="t.favorites" :aria-label="(currentLang==='de'?'Favorit entfernen: ':'Remove favorite: ')+s.name">
                     <i class="fas fa-star" style="color: var(--bvg-yellow);"></i>
                   </button>
                 </div>
               </div>
+            <div v-if="favoriteRows.some(s=>s.district)" style="font-size:12px;line-height:1.45;color:var(--text-muted)" class="px-2 py-2">{{ currentLang==='de'?'Ø zeigt die historische Abweichung ab zwei Messwerten und ±2 Minuten.':'Ø shows typical deviations of at least two minutes after two observations.' }}</div>
             </div>
           </div>
         </div>

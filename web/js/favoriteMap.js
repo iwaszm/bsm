@@ -4,7 +4,7 @@ export function favoriteLayer(map, open, lookup) {
   const markers = new Map(), pending = new Set(), resolved = new Map()
   const icon = L.divIcon({
     className:'favorite-pin', iconSize:[40,40], iconAnchor:[20,20],
-    html:'<svg aria-hidden="true" width="30" height="30" viewBox="0 0 32 32"><path d="M16 2 20.2 11 30 12 22.8 19 24.7 29 16 24 7.3 29 9.2 19 2 12 11.8 11Z" fill="#ffdb18" stroke="#262321" stroke-width="2.3" stroke-linejoin="round"/></svg>'
+    html:'<svg aria-hidden="true" width="28" height="28" viewBox="0 0 32 32"><circle cx="16" cy="16" r="15" fill="#ffdf24" stroke="white" stroke-width="1.5"/><circle cx="16" cy="16" r="13.5" fill="none" stroke="#075535" stroke-width="2.5"/><path d="M11 8v16M21 8v16M11 16h10" stroke="#075535" stroke-width="4"/></svg>'
   })
   function labelPin(marker,name){
     const el=marker.getElement()
