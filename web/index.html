@@ -752,6 +752,13 @@
     }
 
     .vehicle-popup a.leaflet-popup-close-button { display: none; }
+    .favorite-pin { display:grid; place-items:center; background:none; border:0; }
+    .favorite-pin svg { filter:drop-shadow(0 1px 2px #0006) drop-shadow(0 0 1px white); pointer-events:none; }
+    .favorite-pin:focus-visible { outline:3px solid #248ef2; border-radius:50%; }
+    .favorite-copy { color:var(--text-sub); font-size:13px; line-height:1.55; }
+    .favorite-actions { display:flex; flex-wrap:wrap; gap:10px; margin-top:16px; }
+    .favorite-actions button { background:var(--bg-card); border:1px solid var(--text-muted); padding:10px 14px; border-radius:12px; color:var(--text-main); }
+    .favorite-actions .confirm { background:var(--bvg-yellow); color:#141414; border-color:transparent; }
     .station-pos-marker { background-color: var(--bvg-yellow); border: 2px solid #ffffff; border-radius: 50%; width: 20px; height: 20px; box-shadow: 0 1px 5px #0009; box-sizing: border-box; }
     .vehicle-marker-wrapper { position: relative; width: 32px; height: 32px; display: flex; align-items: center; justify-content: center; }
     .vehicle-direction-arrow { transition: transform 280ms ease-out; position: absolute; top: 50%; left: 50%; z-index: 9; width: 32px; height: 32px; transform-origin: 50% 50%; pointer-events: none; }
@@ -832,6 +839,19 @@
 </head>
 <body>
   <div id="app" v-cloak>
+    <div v-if="favoriteUI.prompt" class="settings-modal-overlay" style="z-index:5100" role="dialog" aria-modal="true" aria-labelledby="sync-title" @keydown.esc="favorites.migrate(false)">
+      <div class="settings-modal">
+        <div class="settings-header" id="sync-title">{{ currentLang==='de'?'Bisherige Favoriten mitzählen?':'Include existing favorites?' }}</div>
+        <div class="settings-content">
+          <p class="favorite-copy">{{ currentLang==='de'?'Die Anzahl hilft bei der Auswahl weiterer Haltestellen für Verspätungsprognosen. Pro Halt werden die Haltestellennummer und eine eigene Zufallskennung übermittelt. Der Eintrag bleibt bis zum Entfernen oder Abschalten bestehen. Deine Sterne bleiben bei beiden Optionen erhalten.':'Counts help us choose stops for delay forecasts. Each stop sends its ID and a separate random identifier. Entries remain until removed or disabled. Your stars stay on this device either way.' }}</p>
+          <div class="favorite-actions">
+            <button id="keep-local" @click="favorites.migrate(false)">{{ currentLang==='de'?'Nur lokal':'Keep local' }}</button>
+            <button id="include-old" class="confirm" @click="favorites.migrate(true)">{{ currentLang==='de'?'Mitzählen':'Include' }}</button>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div v-if="favoriteUI.error" role="alert" style="position:fixed;bottom:1rem;left:1rem;background:var(--bg-card);color:var(--text-main);z-index:6000;padding:12px">{{ currentLang==='de'?'Favoriten konnten nicht gespeichert werden.':'Could not save favorites.' }}</div>
     <!-- Settings Modal -->
     <div class="settings-modal-overlay" v-if="showSettings" @click.self="showSettings = false">
         <div class="settings-modal">
@@ -874,6 +894,15 @@
                     </div>
                 </div>
 
+                <div class="settings-section" v-if="favoriteUI.available">
+                  <label class="d-flex justify-content-between align-items-center">
+                    <strong>{{ currentLang==='de'?'Favoritenstatistik':'Favorite statistics' }}</strong>
+                    <input type="checkbox" id="count-favorites" :checked="favoriteUI.enabled" @change="favorites.setEnabled($event.target.checked)">
+                  </label>
+                  <p class="favorite-copy">{{ currentLang==='de'?'Für die Auswahl weiterer Haltestellen zählen wir Favoriten je Halt mit einer eigenen Zufallskennung. Beim Abschalten werden deine Beiträge zurückgezogen. Lokale Sterne bleiben erhalten. Bitte vor dem Löschen der Browserdaten abschalten und die Synchronisierung abwarten.':'Counts help select new stops. Each stop uses its own random identifier. Switching off withdraws your contributions and keeps your local stars. Switch off and wait for sync before clearing browser data.' }}</p>
+                  <div class="favorite-actions" v-if="favoriteUI.legacy && favoriteUI.enabled"><button @click="favoriteUI.prompt=true">{{ currentLang==='de'?'Bisherige Favoriten prüfen':'Review previous favorites' }}</button></div>
+                  <small role="status" v-if="favoriteUI.pending">{{ currentLang==='de'?(favoriteUI.enabled?'Synchronisierung ausstehend':'Rücknahme ausstehend'):(favoriteUI.enabled?'Sync pending':'Withdrawal pending') }}</small>
+                </div>
                 <!-- Section 1: Manage Stations -->
                 <div class="settings-section">
                     <div class="settings-section-title d-flex justify-content-between align-items-center">

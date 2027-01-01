@@ -1,3 +1,4 @@
+import {favorites} from './favorites.js'
 import {stopTimes} from './stopTimes.js'
 import {departures,match,scheduleRows} from './community.js'
 import {asset,collect,live,histories,sites,community,table} from './data.js'
@@ -85,6 +86,7 @@ async function radar(path,q){
 }
 async function handle(request,env){
   const url=new URL(request.url),q=url.searchParams,path=url.pathname.replace(/^\/api\//,'/')
+  if(path==='/favorites'||path==='/favorites/config')return favorites(request,env,()=>asset(env,'stations'))
   if(request.method!=='GET')return json({},405)
   const now=Math.floor(Date.now()/1000)
   if(path==='/stop-times')return json(await stopTimes(q.get('provider'),q.get('id')))

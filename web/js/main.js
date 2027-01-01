@@ -1,3 +1,5 @@
+import { favoriteLayer } from './favoriteMap.js';
+import { favoriteController } from './favorites.js';
 import { withPredictions, formatStopTime } from './stopTimes.js';
 import { validPoint, makeTrack, sample, routePoints, projectRoute } from './motion.js';
 import { translations, API_ENDPOINTS, PRODUCT_COLORS, DARK_TILES, LIGHT_TILES } from './constants.js';
@@ -147,6 +149,11 @@ import { shouldShowHistory, formatHistory, effective } from './poststadionHistor
         });
 
         const starredStations = ref([]);
+        const favoriteUI = ref({available:false, pending:false, error:false});
+        const favorites = favoriteController(starredStations, favoriteUI);
+        let pins;
+        function syncPins(){ pins?.sync(starredStations.value, stationMarkers); }
+        watch(starredStations, syncPins, {deep:true});
         const isShowingFavorites = ref(false);
 
         // Dashboard (no station selected) tabs
@@ -353,20 +360,16 @@ import { shouldShowHistory, formatHistory, effective } from './poststadionHistor
 
           clockTimer = setInterval(() => { now.value = new Date(); currentTime.value = berlinClock(); }, 1000);
 
-          try {
-            const saved = localStorage.getItem('bvg_fav_stations');
-            if (saved) {
-              const parsed = JSON.parse(saved);
-              starredStations.value = Array.isArray(parsed) ? parsed : [];
-            }
-          } catch (e) {
-            console.warn('Invalid saved favorites, resetting', e);
-            localStorage.removeItem('bvg_fav_stations');
-            starredStations.value = [];
-          }
+          pins = favoriteLayer(map, selectStation, async id => {
+            const res = await axios.get('/api/locations',{params:{query:id}});
+            return res.data.find(s=>s.id===id)?.location;
+          });
+          favorites.start();
         });
 
         onUnmounted(() => {
+          pins?.destroy();
+          favorites.destroy();
           window.removeEventListener('offline', updateConnection);
           window.removeEventListener('online', updateConnection);
           stopRadar();
@@ -389,7 +392,7 @@ import { shouldShowHistory, formatHistory, effective } from './poststadionHistor
             stationMarkers = [];
             stationCircles = [];
 
-            if (watchedStations.value.length === 0) return;
+            if (watchedStations.value.length === 0) {syncPins();return;}
 
             const bounds = L.latLngBounds();
 
@@ -412,6 +415,8 @@ import { shouldShowHistory, formatHistory, effective } from './poststadionHistor
                             permanent: true, direction: 'top', offset: [0, -22], className: 'station-tooltip'
                         });
 
+                    marker.favoriteStation = station;
+                    marker.originalIcon = stationIcon;
                     stationMarkers.push(marker);
 
                     const circle = L.circle([lat, lon], {
@@ -421,6 +426,7 @@ import { shouldShowHistory, formatHistory, effective } from './poststadionHistor
                 }
             });
 
+            syncPins();
             if (watchedStations.value.length === 1) {
                  const s = watchedStations.value[0];
                  if(s.location) map.setView([s.location.latitude, s.location.longitude], 14);
@@ -872,7 +878,7 @@ import { shouldShowHistory, formatHistory, effective } from './poststadionHistor
         });
 
         const isStarred = stations.isStarred;
-        const toggleStar = stations.toggleStar;
+        const toggleStar = favorites.toggle;
         const showFavorites = stations.showFavorites;
 
         const onMainFocus = stations.onMainFocus;
@@ -1276,7 +1282,7 @@ import { shouldShowHistory, formatHistory, effective } from './poststadionHistor
           shouldShowPrediction, getPredictionClass, formatPredictionTime, historyTitle,
           onDurationChange: () => fetchDepartures(), expandedTripId, toggleTrip, isTripLoading,
           currentTripStopovers, stopoverDisplayStops, stopoverLimit, formatPlannedWithDelay, isWatchedStop,
-          starredStations, isStarred, toggleStar,
+          starredStations, isStarred, toggleStar, favoriteUI, favorites,
           isShowingFavorites, showFavorites,
           isMainDropdownVisible, displaySearchResults, displayFavoriteResults, displayNearbyResults,
           onMainFocus, onMainBlur,

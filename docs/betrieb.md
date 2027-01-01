@@ -20,4 +20,4 @@ Vor jedem Einsatz das Konto, die D1- und R2-Bindungen und die Domain prüfen. Fo
 
 ## Spätere Erweiterungen
 
-Nach vier Wochen die Prognosequalität erneut prüfen. In einer zweiten Phase kann die Nachfrage pro Haltestelle anhand aggregierter Favoritenzahl bewertet werden. Es gibt aktuell keine serverseitige Sammlung von Favoriten und keine automatische Erweiterung der Historie. Optimierungen für ältere Geräte und Kindle folgen gesondert.
+Nach vier Wochen die Prognosequalität erneut prüfen. In einer zweiten Phase kann die Nachfrage pro Haltestelle anhand aggregierter Favoritenzahl bewertet werden. Die [Favoritenstatistik](favoriten.md) läuft nur im lokalen Test. Im öffentlichen Betrieb werden keine Favoriten erfasst. Die Historie wird nicht automatisch erweitert. Optimierungen für ältere Geräte und Kindle folgen gesondert.

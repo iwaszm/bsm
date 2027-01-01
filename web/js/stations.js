@@ -47,20 +47,6 @@ export function createStationHandlers({
   // ------------------------------
   const isStarred = (id) => starredStations.value.some((s) => s.id === id);
 
-  const toggleStar = (station) => {
-    if (isStarred(station.id)) {
-      starredStations.value = starredStations.value.filter((s) => s.id !== station.id);
-    } else {
-      starredStations.value.push({
-        id: station.id,
-        name: station.name,
-        location: station.location,
-        type: station.type,
-      });
-    }
-    localStorage.setItem('bvg_fav_stations', JSON.stringify(starredStations.value));
-  };
-
   // Main search focus/blur
   const onMainFocus = async () => {
     openMainDropdown();
@@ -316,7 +302,6 @@ export function createStationHandlers({
   return {
     // favorites
     isStarred,
-    toggleStar,
     showFavorites,
 
     // main dropdown

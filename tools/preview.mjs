@@ -5,7 +5,16 @@ http.createServer(async(req,res)=>{
  try{
   const {pathname,search}=new URL(req.url,'http://localhost')
   if(pathname.startsWith('/api/')){
-    const r=await fetch('http://127.0.0.1:8787'+pathname+search)
+    const opts={}
+    if(req.method!=='GET'){
+      if(pathname!=='/api/favorites'||req.method!=='POST'){res.writeHead(405);return res.end()}
+      if(req.headers.origin!=='http://'+req.headers.host){res.writeHead(403);return res.end()}
+      opts.method='POST'
+      opts.headers={'content-type':req.headers['content-type']||'',origin:req.headers.origin}
+      opts.body=req
+      opts.duplex='half'
+    }
+    const r=await fetch('http://127.0.0.1:8787'+pathname+search,opts)
     res.writeHead(r.status,{'content-type':'application/json'})
     return res.end(Buffer.from(await r.arrayBuffer()))
   }

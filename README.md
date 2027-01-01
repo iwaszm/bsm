@@ -2,9 +2,11 @@
 
 [Abfahrten auf dem Smartphone](https://bsm-berlin26.vercel.app) · [Poststadion](https://bsm-berlin26.vercel.app/?station=900002256) · [Datenqualität](https://bsm-berlin26.vercel.app/api/quality)
 
-Wie verlässlich ist die nächste Abfahrt, wenn der Bus nur alle 20 Minuten kommt? Die mobile Web-App zeigt Planzeiten für Bus, Tram, U-Bahn, S-Bahn und Regionalverkehr an Berliner Haltestellen. Unter **12 Bezirke** lässt sich je ein ausgewählter Halt direkt öffnen. Favoriten bleiben im Browser.
+Wie verlässlich ist die nächste Abfahrt, wenn der Bus nur alle 20 Minuten kommt? Die mobile Web-App zeigt Planzeiten für Bus, Tram, U-Bahn, S-Bahn und Regionalverkehr an Berliner Haltestellen. Unter **12 Bezirke** lässt sich je ein ausgewählter Halt direkt öffnen. Favoriten bleiben auf der öffentlichen Website im Browser. Gelbe Sterne markieren die gespeicherten Haltestellen auf der Karte. Ein Klick öffnet den Abfahrtsmonitor für diesen Halt und ersetzt die bisherige Auswahl.
 
 **Live** kennzeichnet eine Prognose aus einer höchstens 90 Sekunden alten Abfahrtstafel von transport.rest. Die Messzeit des einzelnen Fahrzeugs ist unbekannt. **Nur Fahrplan** bedeutet, dass es keine verwertbare aktuelle Abweichung gibt. **Ø** kennzeichnet den historischen Vergleich für eine ausgewählte Buslinie. Dieser Wert ersetzt nie die Planzeit. Die Anzeige ist keine Garantie für eine spätere Abfahrt. Das unabhängige Radar nutzt einen anderen Dienst.
+
+[Favoriten, Datenschutz und lokaler Test der Statistik](docs/favoriten.md)
 
 ## Reproduzieren
 
