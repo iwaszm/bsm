@@ -1,8 +1,11 @@
 <!DOCTYPE html>
 <html lang="de">
 <head>
-  <style>[v-cloak]{display:none}</style>
   <meta charset="UTF-8" />
+  <style>
+    /* Keep Leaflet's layout measurable while Vue compiles the template. */
+    #app[v-cloak] { visibility: hidden; }
+  </style>
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Abfahrtsmonitor Berlin</title>
 
@@ -220,9 +223,6 @@
     @media (prefers-reduced-motion: reduce) { .next-stop {animation:none;} }
     .map-container .follow-vehicle { position:absolute; right:16px; bottom:34px; z-index:1200; border:1px solid #8888; border-radius:20px; background:var(--bg-card); color:var(--text-main); padding:10px 15px; font-size:13px; font-weight:600; }
     .follow-vehicle[aria-pressed=true] { background:var(--bvg-yellow); color:#161616; }
-    body.light-mode .prediction-orange { color:#974500; }
-    body.light-mode .prediction-green { color:#047047; }
-    body.light-mode .prediction-red { color:#ba2020; }
     .no-transition { transition: none !important; }
 
     /* Header Bar */
@@ -303,6 +303,8 @@
     .type-btn.active.btn-tram { background-color: #CC0000; }
     .type-btn.active.btn-bus { background-color: #A5027D; }
     .type-btn.active.btn-re { background-color: #EC0016; }
+    .type-btn.active.btn-ferry, .marker-ferry, .product-ferry .line-badge { background-color: #007b85; color: white; }
+    .product-ferry { border-left-color: #007b85; }
 
     .type-btn.active.btn-fern {
         background-color: var(--ice-bg) !important;
@@ -475,11 +477,11 @@
 
     .font-large .bus-card .card-header { padding: 12px 14px; }
     .font-large .dest-text { font-size: 15px; }
-    .font-large .time-large { font-size: 17px; }
+    .font-large .time-large { font-size: 28px; }
 
     .card-header { padding: 10px 12px; cursor: pointer; display: flex; justify-content: space-between; align-items: center; }
     .card-info-left { flex: 1; min-width: 0; display: flex; flex-direction: column; margin-right: 10px; }
-    .card-time-right { flex-shrink: 0; text-align: right; min-width: 85px; }
+    .card-time-right { display: flex; align-items: center; justify-content: flex-end; flex-shrink: 0; white-space: nowrap; min-width: 85px; }
     .bus-card.departed { opacity: 0.5; filter: grayscale(1); }
 
     .product-bus { border-left-color: #A5027D; }
@@ -501,7 +503,15 @@
     .status-static { background-color: #888; }
     .status-cancel { background-color: #777; border: 1px solid #555; }
 
-    .line-badge { background-color: #fff; color: #000; font-weight: 800; padding: 1px 5px; border-radius: 3px; font-family: 'Red Hat Mono', monospace; font-feature-settings: "tnum"; letter-spacing: -0.5px; font-size: 11px; min-width: 42px; text-align: center; display: inline-block; flex-shrink: 0; margin-right: 8px; border: 1px solid rgba(0,0,0,0.1); }
+    .line-badge {
+      display: inline-flex; align-items: center; justify-content: center;
+      flex: 0 0 auto; min-width: 58px; min-height: 36px; margin-right: 10px;
+      padding: 2px 6px; border-radius: 5px; background: #fff; color: #000;
+      font: 700 22px/1 'Red Hat Mono', monospace; letter-spacing: -0.5px;
+      white-space: nowrap; font-variant-numeric: tabular-nums;
+    }
+    .font-large .line-badge { font-size: 25px; min-height: 40px; }
+    .card-header .line-badge.long-line { font-size: 16px; }
     .product-subway .line-badge { background-color: var(--ubahn-blue); color: white; }
     .product-suburban .line-badge { background-color: #008D4F; color: white; }
     .product-tram .line-badge { background-color: #CC0000; color: white; }
@@ -512,30 +522,19 @@
     .dest-text { font-size: 13px; color: var(--text-main); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; transition: color 0.3s; }
     body.light-mode .dest-text { font-weight: 600; }
 
-    .time-large { font-family: 'Red Hat Mono', monospace; font-feature-settings: "tnum"; letter-spacing: -0.5px; font-size: 14px; font-weight: bold; color: var(--text-main); line-height: 1.2; }
-    .time-sub { font-family: 'Red Hat Mono', monospace; font-feature-settings: "tnum"; font-size: 11px; color: var(--text-sub); text-align: right; margin-top: 2px; }
+    .time-large { font-family: 'Red Hat Mono', monospace; font-feature-settings: "tnum"; letter-spacing: -0.5px; font-size: 24px; font-weight: bold; color: var(--text-main); line-height: 1.2; }
+    .time-unit { font-size: .54em; font-weight: 500; letter-spacing: 0; }
     .card-sub-info { min-height: 14px; }
+    .card-sub-info .station-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+    .card-sub-info .platform { flex-shrink: 0; }
     .prediction-chip {
       display: inline-flex;
       align-items: center;
       gap: 4px;
-      min-width: 0;
-      max-width: 150px;
-      padding: 0;
-      border-radius: 0;
-      font-size: 11px;
-      font-weight: 700;
-      line-height: 1.2;
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
       flex-shrink: 0;
+      text-transform: none;
     }
     .prediction-chip i { font-size: 9px; flex-shrink: 0; }
-    .prediction-green { color: #4dff4d; }
-    .prediction-orange { color: #ffaa00; }
-    .prediction-red { color: #ff6b6b; }
-    .prediction-neutral { color: var(--text-muted); }
 
     .stopover-container { background-color: rgba(0, 0, 0, 0.2); padding: 8px 12px; border-top: 1px solid rgba(255, 255, 255, 0.05); }
     body.light-mode .stopover-container { background-color: rgba(0, 0, 0, 0.03); border-top: 1px solid rgba(0, 0, 0, 0.05); }
@@ -660,7 +659,8 @@
 
     .modal-filter-row { display: flex; gap: 8px; align-items: center; margin-bottom: 10px; flex-wrap: nowrap !important; justify-content: space-between; }
     .modal-filter-row .search-input-wrapper { flex: 1; min-width: 60px; /* Allow shrinking */ }
-    .filter-group { flex-shrink: 0; display: flex; gap: 4px; }
+    .modal-filter-row .filter-group { flex-shrink: 1; min-width: 0; }
+    .filter-group .type-btn { min-width: 0; padding: 0; }
 
     .line-filter-list {
         display: grid;
@@ -802,9 +802,8 @@
     .led-mode .bus-card.cancelled .line-badge { background-color: transparent !important; color: #ffaa00 !important; }
     .led-mode .bus-card:hover { background-color: #111 !important; }
     .led-mode .dest-text { font-family: 'VT323', monospace !important; font-size: 20px !important; color: #ffaa00 !important; text-transform: uppercase; letter-spacing: 1px; }
-    .led-mode .line-badge { background-color: transparent !important; color: #ffaa00 !important; border: 1px solid #ffaa00; font-family: 'VT323', monospace !important; font-size: 18px !important; border-radius: 2px; padding: 0 4px; }
-    .led-mode .time-large { font-family: 'VT323', monospace !important; color: #ffaa00 !important; font-size: 22px !important; }
-    .led-mode .time-sub { font-family: 'VT323', monospace !important; color: #cc8800 !important; font-size: 16px !important; }
+    .led-mode .line-badge { background-color: transparent !important; color: #ffaa00 !important; border: 1px solid #ffaa00; font-family: 'VT323', monospace !important; font-size: 30px; border-radius: 2px; padding: 0 4px; }
+    .led-mode .time-large { font-family: 'VT323', monospace !important; color: #ffaa00 !important; font-size: 32px !important; }
     .led-mode .station-info-label { font-family: 'VT323', monospace !important; color: #cc8800 !important; text-transform: uppercase; }
     .led-mode .status-green { background-color: #ffaa00; animation: none; box-shadow: none; }
     .led-mode .status-orange { background-color: #ffaa00; animation: none; box-shadow: none; }
@@ -822,7 +821,6 @@
 
     /* LED Mode Second Row Info (Platform & Station Name) */
     .led-mode .card-sub-info { font-family: 'VT323', monospace !important; color: #cc8800 !important; font-size: 15px !important; text-transform: uppercase; letter-spacing: 0.5px; }
-    .led-mode .prediction-chip { border: none; background: transparent; padding: 0; font-size: 15px; color: #ffaa00; }
 
     /* New Route Stop Label */
     .leaflet-tooltip.route-stop-label {
@@ -978,6 +976,7 @@
                             <button class="type-btn btn-tram" :class="{ active: isTypeActive('tram') }" @click="toggleType('tram')">Tram</button>
                             <button class="type-btn btn-bus" :class="{ active: isTypeActive('bus') }" @click="toggleType('bus')">Bus</button>
                             <button class="type-btn btn-re" :class="{ active: isTypeActive('regional') }" @click="toggleType('regional')">RE</button>
+                            <button class="type-btn btn-ferry" :class="{ active: isTypeActive('ferry') }" @click="toggleType('ferry')" :title="currentLang==='de'?'Fähre':'Ferry'">F</button>
                          </div>
                          <button
                            class="type-btn btn-terminal"
@@ -1119,9 +1118,9 @@
            <small>{{ departuresError ? departureErrorText : t.noDepartures.replace('{t}', duration) }}</small>
         </div>
 
-        <div v-if="watchedStations.length > 0 && departureStatusText" class="text-center small px-2 pb-2" :style="{ color: departuresIsStale ? '#ffaa00' : 'var(--text-muted)' }">
-           <span>{{ departureStatusText }}</span>
-           <span v-if="departuresError"> · {{ departureErrorText }}</span>
+        <div v-if="departures.length && (departuresIsStale || departuresError)" class="text-center small px-2 pb-2" style="color:#ffaa00" role="status">
+           <span v-if="departuresIsStale">{{ t.staleData }}</span>
+           <span v-if="departuresError">{{ departuresIsStale ? ' · ' : '' }}{{ departureErrorText }}</span>
         </div>
 
         <!-- Dashboard: show Nearby/Favorites stops when no station is selected -->
@@ -1167,7 +1166,7 @@
                   </button>
                 </div>
               </div>
-            <div v-if="favoriteRows.some(s=>s.district)" style="font-size:12px;line-height:1.45;color:var(--text-muted)" class="px-2 py-2">{{ currentLang==='de'?'Ø zeigt die historische Abweichung ab zwei Messwerten und ±2 Minuten.':'Ø shows typical deviations of at least two minutes after two observations.' }}</div>
+            <div v-if="favoriteRows.some(s=>s.district)" style="font-size:12px;line-height:1.45;color:var(--text-muted)" class="px-2 py-2">{{ currentLang==='de'?'Das Uhrsymbol zeigt die historische Abweichung ab zwei Messwerten und ±2 Minuten.':'The clock icon shows typical deviations of at least two minutes after two observations.' }}</div>
             </div>
           </div>
         </div>
@@ -1183,45 +1182,35 @@
           ]"
         >
           <div class="card-header" role="button" tabindex="0" @keydown.enter="toggleTrip(dep)" @keydown.space.prevent="toggleTrip(dep)" @click="toggleTrip(dep)">
+            <span class="line-badge" :class="{ 'long-line': dep.line.name?.length > 3 }">{{ dep.line.name }}</span>
             <div class="card-info-left">
-              <!-- Top Row: Line + Destination -->
-              <div class="d-flex align-items-center">
-                <span class="line-badge">{{ dep.line.name }}</span>
-                <div class="dest-text" :title="cleanName(dep.direction)">{{ cleanName(dep.direction) }}</div>
-              </div>
-
-              <!-- Bottom Row: Updated Logic with No Wrap -->
+              <div class="dest-text" :title="cleanName(dep.direction)">{{ cleanName(dep.direction) }}</div>
               <div class="d-flex align-items-center mt-1 card-sub-info" style="font-size: 11px; color: var(--text-muted); line-height: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
 
                  <span
                    v-if="shouldShowPrediction(dep)"
                    class="prediction-chip me-2"
-                   :class="getPredictionClass(dep.poststadionHistory)"
                    :title="historyTitle(dep)"
                  >
                    <i class="fas fa-clock-rotate-left"></i>
                    {{ formatPredictionTime(dep) }}
                  </span>
                  <!-- Multi Station Mode: Show Station Name -->
-                 <span v-if="watchedStations.length > 1" class="me-2">
+                 <span v-if="watchedStations.length > 1" class="station-name me-2">
                      <i class="fas fa-map-marker-alt me-1" style="opacity: 0.7; font-size: 9px;"></i>{{ cleanName(dep.stationName) }}
                  </span>
 
                  <!-- Rail Only: Platform -->
-                 <span v-if="isRail(dep.line.product) && (dep.platform || dep.plannedPlatform)">
+                 <span v-if="isRail(dep.line.product) && (dep.platform || dep.plannedPlatform)" class="platform">
                      Gl. {{ dep.platform || dep.plannedPlatform }}
                  </span>
               </div>
             </div>
 
             <div class="card-time-right">
-              <div class="time-large" :class="{ 'cancel-text': dep.cancelled }">
-                {{ dep.cancelled ? t.cancelled : formatTime(dep.when || dep.plannedWhen) }}
-              </div>
-              <div class="time-sub">
-                <span>{{ formatAbsTime(dep.when || dep.plannedWhen) }}</span>
-                <div class="status-dot" role="img" :aria-label="statusLabel(dep)" :title="statusLabel(dep)" :class="getDelayClass(dep)"></div>
-              </div>
+              <span v-if="dep.cancelled" class="cancel-text">{{ t.cancelled }}</span>
+              <span v-else class="time-large">{{ dep.boardTime.value }}<span v-if="dep.boardTime.countdown" class="time-unit"> min</span></span>
+              <span class="status-dot" role="img" :aria-label="statusLabel(dep)" :title="statusLabel(dep)" :class="getDelayClass(dep)"></span>
             </div>
           </div>
 

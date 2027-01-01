@@ -1,3 +1,16 @@
+const berlinTime = new Intl.DateTimeFormat('de-DE', {
+  timeZone: 'Europe/Berlin', hour: '2-digit', minute: '2-digit'
+})
+
+export function boardTime(iso, nowMs) {
+  const at = Date.parse(iso)
+  if (!Number.isFinite(at)) return {value:'–', countdown:false}
+  const minutes = Math.floor((at - nowMs) / 60000)
+  return minutes < 10
+    ? {value:Math.max(0, minutes), countdown:true}
+    : {value:berlinTime.format(at), countdown:false}
+}
+
 // Stop IDs can refer to a platform or its parent. Also require the scheduled
 // timestamp, since a trip can visit the same station more than once.
 export function withPredictions(stops,details,dep,now){

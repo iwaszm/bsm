@@ -1,6 +1,6 @@
 import { favoriteLayer } from './favoriteMap.js';
 import { favoriteController } from './favorites.js';
-import { withPredictions, formatStopTime } from './stopTimes.js';
+import { withPredictions, formatStopTime, boardTime } from './stopTimes.js';
 import { validPoint, makeTrack, sample, routePoints, projectRoute } from './motion.js';
 import { translations, API_ENDPOINTS, PRODUCT_COLORS, DARK_TILES, LIGHT_TILES } from './constants.js';
 import { cleanName, escapeHtml, getBoundingBox } from './utils.js';
@@ -185,9 +185,11 @@ import { shouldShowHistory, formatHistory, effective } from './poststadionHistor
         const terminalExclusions = ref({});
 
         const loading = ref(false);
-        const activeFilters = ref(['suburban', 'subway', 'tram', 'bus', 'regional']);
+        const vehicleTypes = ['suburban', 'subway', 'tram', 'bus', 'regional', 'ferry'];
+        const activeFilters = ref([...vehicleTypes]);
+        const vehicleType = product => product === 'regionalExp' ? 'regional' : product;
+        const isTypeActive = product => activeFilters.value.includes(vehicleType(product));
         const duration = ref(30);
-        const departuresLastUpdated = ref(null);
         const departuresIsStale = ref(false);
         const departuresErrorType = ref(null);
 
@@ -208,6 +210,9 @@ import { shouldShowHistory, formatHistory, effective } from './poststadionHistor
         let stationMarkers = [];
         let stationCircles = [];
         const vehiclesById = new Map();
+        let radarSnapshot = [];
+        let expandedProduct = null;
+        const stopDetailZoom = 14;
         let animationId, zooming = false;
         let routeVersion = 0;
         const selectedVehicle = ref(null);
@@ -215,6 +220,15 @@ import { shouldShowHistory, formatHistory, effective } from './poststadionHistor
         let activeRoute = null;
         let lastProgressUpdate = 0;
         watch(departuresRaw, styleVehicles);
+        watch(activeFilters, () => {
+            if (expandedTripId.value && !isTypeActive(expandedProduct)) {
+                expandedTripId.value = null;
+                currentTripStopovers.value = [];
+                isTripLoading.value = false;
+                if (!selectedVehicle.value) clearRoute();
+            }
+            updateVehicleMarkers(radarSnapshot);
+        });
         const tripCache = new Map();
         let radarInterval;
         let radarFailureCount = 0;
@@ -340,6 +354,7 @@ import { shouldShowHistory, formatHistory, effective } from './poststadionHistor
           // Stops go in higher pane
           map.createPane('customRouteStopsPane');
           map.getPane('customRouteStopsPane').style.zIndex = 500;
+          updateStopVisibility();
 
           routeLayer = L.layerGroup().addTo(map);
 
@@ -350,6 +365,7 @@ import { shouldShowHistory, formatHistory, effective } from './poststadionHistor
           map.on('zoomstart', () => { zooming = true; });
           map.on('zoomend', () => {
               zooming = false;
+              updateStopVisibility();
               styleVehicles();
               for (const state of vehiclesById.values()) {
                   state.dirty = true;
@@ -484,6 +500,7 @@ import { shouldShowHistory, formatHistory, effective } from './poststadionHistor
         const toggleTrip = async (dep) => {
             const version = clearRoute();
             const id = dep.tripId;
+            expandedProduct = dep.line.product;
             expandedTripId.value = expandedTripId.value === id ? null : id;
             currentTripStopovers.value = [];
             stopoverLimit.value = 5;
@@ -526,7 +543,7 @@ import { shouldShowHistory, formatHistory, effective } from './poststadionHistor
             if (!showMap.value || !routeLayer || version !== routeVersion) return;
             routeLayer.clearLayers();
             const lineCoords = routePoints(trip);
-            const lineStyle = {pane:'customRouteLinePane', interactive:false, lineCap:'round', lineJoin:'round'};
+            const lineStyle = {pane:'customRouteLinePane', className:'route-line', interactive:false, lineCap:'round', lineJoin:'round'};
             const route = activeRoute = {line:lineCoords, stops:[], next:null};
             if (lineCoords.length > 1) {
                 L.polyline(lineCoords, {...lineStyle, color:isDarkMode.value?'#fff':'#333', opacity:.45, weight:7}).addTo(routeLayer);
@@ -541,7 +558,7 @@ import { shouldShowHistory, formatHistory, effective } from './poststadionHistor
                 if (!validPoint(loc)) continue;
                 const {latitude:lat, longitude:lng} = loc;
                 const node = L.circleMarker([lat,lng], {
-                    radius:4, color, fillColor:'#fff', fillOpacity:1, weight:2, pane:'customRouteStopsPane'
+                    radius:4, color, fillColor:'#fff', fillOpacity:1, weight:2, pane:'customRouteStopsPane', className:'route-stop-dot'
                 }).addTo(routeLayer);
                 const name = cleanName(stop.stop.name);
                 node.bindTooltip(escapeHtml(name), {
@@ -612,8 +629,18 @@ import { shouldShowHistory, formatHistory, effective } from './poststadionHistor
             layoutLabels();
         }
 
+        function updateStopVisibility() {
+            const pane = map.getPane('customRouteStopsPane');
+            const visible = map.getZoom() >= stopDetailZoom;
+            pane.style.display = visible ? '' : 'none';
+            if (visible && activeRoute) {
+                for (const {node} of activeRoute.stops) node.getTooltip().update();
+                layoutLabels();
+            }
+        }
+
         function layoutLabels() {
-            if (!activeRoute || zooming) return;
+            if (!activeRoute || zooming || map.getZoom() < stopDetailZoom) return;
             const view = map.getContainer().getBoundingClientRect();
             const zoom = map.getZoom();
             const occupied = Array.from(map.getContainer().querySelectorAll('.station-tooltip,.vehicle-popup,.vehicle-icon.selected,.vehicle-icon.numbered:not(.muted)'),
@@ -625,9 +652,9 @@ import { shouldShowHistory, formatHistory, effective } from './poststadionHistor
                 const el = s.node.getTooltip().getElement();
                 return {s,el,box:el.getBoundingClientRect(),priority:s===next?3:i===0||i===stops.length-1?2:1};
             }).sort((a,b)=>b.priority-a.priority);
-            const gap = zoom>=16 ? 4 : zoom>=14 ? 14 : 32;
-            for (const {s,el,box:b,priority} of labels) {
-                const visible = (!s.watched || s===next) && (zoom>=13 || priority>1) &&
+            const gap = zoom>=16 ? 4 : 14;
+            for (const {s,el,box:b} of labels) {
+                const visible = (!s.watched || s===next) &&
                     b.left>view.left && b.right<view.right && b.top>view.top && b.bottom<view.bottom &&
                     !occupied.some(r => b.left<r.right+gap && b.right>r.left-gap && b.top<r.bottom+gap && b.bottom>r.top-gap) &&
                     !dots.some(r => b.left<r.right+3 && b.right>r.left-3 && b.top<r.bottom+3 && b.bottom>r.top-3);
@@ -721,7 +748,6 @@ import { shouldShowHistory, formatHistory, effective } from './poststadionHistor
             const parsed = JSON.parse(cached);
             if (!parsed || !Array.isArray(parsed.departures)) return false;
             departuresRaw.value = parsed.departures.map(({ prediction, poststadionHistory, ...dep }) => dep);
-            departuresLastUpdated.value = parsed.fetchedAt ? new Date(parsed.fetchedAt) : null;
             departuresIsStale.value = true;
             return true;
           } catch (e) {
@@ -741,12 +767,6 @@ import { shouldShowHistory, formatHistory, effective } from './poststadionHistor
           }
         };
 
-        const departureStatusText = computed(() => {
-          if (!departuresLastUpdated.value) return '';
-          const time = departuresLastUpdated.value.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
-          return (departuresIsStale.value ? t.value.staleData : t.value.liveData).replace('{t}', time);
-        });
-
         const departureErrorText = computed(() => {
           if (!departuresError.value) return '';
           return t.value[departuresErrorType.value] || t.value.noSignal;
@@ -759,7 +779,6 @@ import { shouldShowHistory, formatHistory, effective } from './poststadionHistor
           const stations = watchedStations.value.slice();
           if (watchedStations.value.length === 0) {
               departuresRaw.value = [];
-              departuresLastUpdated.value = null;
               departuresIsStale.value = false;
               departuresError.value = false;
               currentDeparturesCacheKey = '';
@@ -776,7 +795,6 @@ import { shouldShowHistory, formatHistory, effective } from './poststadionHistor
               departuresErrorType.value = null;
               if (stationSetChanged) {
                 departuresRaw.value = [];
-                departuresLastUpdated.value = null;
                 departuresIsStale.value = false;
               }
               if (departuresRaw.value.length === 0) setDeparturesFromCache();
@@ -800,13 +818,12 @@ import { shouldShowHistory, formatHistory, effective } from './poststadionHistor
             const fetchedHeader = responses.map(res => res.headers['x-proxy-fetched-at']).filter(Boolean).sort()[0];
             const fetchedAt = fetchedHeader ? new Date(fetchedHeader) : new Date();
             departuresRaw.value = allDeps;
-            departuresLastUpdated.value = isNaN(fetchedAt.getTime()) ? new Date() : fetchedAt;
             departuresIsStale.value = staleFromProxy;
             departuresError.value = false;
             departuresErrorType.value = null;
             departuresFailureCount = 0;
             currentDeparturesCacheKey = cacheKey;
-            saveDeparturesCache(allDeps, departuresLastUpdated.value);
+            saveDeparturesCache(allDeps, isNaN(fetchedAt.getTime()) ? new Date() : fetchedAt);
 
           } catch (e) {
               if (sequence !== departuresRequestSequence || cacheKey !== departureCacheKey()) return;
@@ -1015,15 +1032,18 @@ import { shouldShowHistory, formatHistory, effective } from './poststadionHistor
         }
 
         function updateVehicleMarkers(vehicles) {
+            radarSnapshot = vehicles;
             if (!map) return;
             const ids = new Set();
             const now = performance.now();
             for (const v of vehicles) {
                 if (!validPoint(v.location) || !v.line) continue;
-                const product = v.line.product === 'regionalExp' ? 'regional' : v.line.product;
-                if (!['bus','tram','suburban','subway','regional','ferry'].includes(product)) continue;
+                const product = vehicleType(v.line.product);
+                if (!isTypeActive(product)) continue;
                 const id = v.tripId;
                 ids.add(id);
+                // Filter toggles reuse the last sample without restarting other vehicles.
+                if (vehiclesById.get(id)?.sample === v) continue;
                 const label = v.line.name || '?';
                 const key = JSON.stringify([product,label,v.direction]);
                 let state = vehiclesById.get(id);
@@ -1050,6 +1070,7 @@ import { shouldShowHistory, formatHistory, effective } from './poststadionHistor
                     state = {marker, key, label, wrapper, arrow:wrapper.firstElementChild, angle:0, dirty:true};
                     vehiclesById.set(id,state);
                 }
+                state.sample = v;
                 state.track = track;
                 state.finished = false;
             }
@@ -1146,13 +1167,7 @@ import { shouldShowHistory, formatHistory, effective } from './poststadionHistor
         const departures = computed(() => {
           return departuresRaw.value
             .map(d => effective(d, now.value.getTime()))
-            .filter(d => {
-              let p = d.line.product;
-              if (p === 'nationalExpress' || p === 'national') p = 'express';
-              if (p === 'regionalExp') p = 'regional';
-
-              return activeFilters.value.includes(p);
-            })
+            .filter(d => isTypeActive(d.line.product))
             .filter(d => {
                 if (excludedLines.value.has(d.line.name)) return false;
                 return true;
@@ -1168,7 +1183,8 @@ import { shouldShowHistory, formatHistory, effective } from './poststadionHistor
                const time = d.when || d.plannedWhen;
                return (new Date(time) - now.value) >= -30000;
             })
-            .sort((a, b) => new Date(a.when || a.plannedWhen) - new Date(b.when || b.plannedWhen));
+            .sort((a, b) => new Date(a.when || a.plannedWhen) - new Date(b.when || b.plannedWhen))
+            .map(d => ({...d, boardTime: boardTime(d.when || d.plannedWhen, now.value.getTime())}));
         });
 
         const uniqueLinesList = computed(() => {
@@ -1202,6 +1218,7 @@ import { shouldShowHistory, formatHistory, effective } from './poststadionHistor
 
         const hasLineFilterChanges = computed(() => {
           return (
+            activeFilters.value.length !== vehicleTypes.length ||
             excludedLines.value.size > 0 ||
             Object.keys(terminalExclusions.value || {}).length > 0 ||
             isTerminalFilterActive.value
@@ -1209,6 +1226,7 @@ import { shouldShowHistory, formatHistory, effective } from './poststadionHistor
         });
 
         const resetLineFilters = () => {
+            activeFilters.value = [...vehicleTypes];
             excludedLines.value.clear();
             terminalExclusions.value = {};
             isTerminalFilterActive.value = false;
@@ -1247,27 +1265,12 @@ import { shouldShowHistory, formatHistory, effective } from './poststadionHistor
           return shouldShowHistory(dep, now.value.getTime());
         };
 
-        const getPredictionClass = (prediction) => {
-          if (!prediction || !Number.isFinite(prediction.averageDelayMin)) return 'prediction-neutral';
-          if (prediction.averageDelayMin >= 5) return 'prediction-red';
-          if (prediction.averageDelayMin > 0) return 'prediction-orange';
-          return 'prediction-green';
-        };
-
         const formatPredictionTime = dep => formatHistory(dep);
         const historyTitle = dep => t.value.historyAverage.replace('{n}', dep.poststadionHistory.sampleCount);
 
-        const formatTime = (iso) => {
-          const diff = (new Date(iso) - now.value) / 60000;
-          if (diff <= 0) return "";
-          if (diff <= 0.34) return t.value.now; // 0-20 seconds (approx 0.333)
-          return t.value.inMin.replace('{t}', Math.ceil(diff));
-        };
         const formatAbsTime = (iso) => iso ? new Date(iso).toLocaleTimeString("de-DE", { timeZone:'Europe/Berlin', hour: "2-digit", minute: "2-digit" }) : "";
-        const isTypeActive = (t) => activeFilters.value.includes(t);
         const toggleType = (t) => {
-          if (activeFilters.value.includes(t)) activeFilters.value = activeFilters.value.filter(x => x !== t);
-          else activeFilters.value.push(t);
+          activeFilters.value = isTypeActive(t) ? activeFilters.value.filter(x => x !== t) : [...activeFilters.value,t];
         };
 
         const getProductClass = (p) => {
@@ -1296,8 +1299,8 @@ import { shouldShowHistory, formatHistory, effective } from './poststadionHistor
         return {
           currentTime, mainSearchQuery, searchQuery, searchResults, departures, loading, duration,
           isTypeActive, toggleType, selectStation, onMainInput, clearSearch,
-          formatTime, formatAbsTime, getDelayClass, isDeparted, getProductClass,
-          shouldShowPrediction, getPredictionClass, formatPredictionTime, historyTitle,
+          getDelayClass, isDeparted, getProductClass,
+          shouldShowPrediction, formatPredictionTime, historyTitle,
           onDurationChange: () => fetchDepartures(), expandedTripId, toggleTrip, isTripLoading,
           currentTripStopovers, stopoverDisplayStops, stopoverLimit, formatPlannedWithDelay, isWatchedStop,
           starredStations, isStarred, toggleStar, favoriteUI, favorites,
@@ -1317,7 +1320,7 @@ import { shouldShowHistory, formatHistory, effective } from './poststadionHistor
           t, currentLang, toggleLang,
           isLedMode,
           currentTheme, setTheme,
-          networkError, departuresError, departuresErrorType, departureStatusText, departureErrorText, departuresIsStale,
+          networkError, departuresError, departuresErrorType, departureErrorText, departuresIsStale,
           isTimebarHidden, toggleTimebar,
           isLargeFont, toggleFontSize,
           sidebarRef,

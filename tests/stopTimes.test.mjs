@@ -1,6 +1,15 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {withPredictions,formatStopTime} from '../web/js/stopTimes.js'
+import {withPredictions,formatStopTime,boardTime} from '../web/js/stopTimes.js'
+test('board switches from Berlin time to whole minutes strictly below ten minutes',()=>{
+ const now=Date.parse('2026-12-31T22:50:00Z')
+ const display=ms=>boardTime(new Date(now+ms).toISOString(),now)
+ assert.deepEqual(display(600000),{value:'00:00',countdown:false})
+ assert.deepEqual(display(599999),{value:9,countdown:true})
+ assert.deepEqual(display(180000),{value:3,countdown:true})
+ assert.deepEqual(display(59000),{value:0,countdown:true})
+ assert.deepEqual(display(-10000),{value:0,countdown:true})
+})
 import {stopTimes} from '../workers/stopTimes.js'
 const at=Math.floor(Date.now()/1000)
 const clock=t=>new Date(t).toISOString().slice(11,16)

@@ -12,5 +12,5 @@ export function shouldShowHistory(dep,ms=Date.now()){
 }
 export function formatHistory(dep){
   const n=Math.round(dep.poststadionHistory.averageDelayMin);
-  return 'Ø '+(n>0?'+':'')+n+' min';
+  return (n>0?'+':'')+n+'min';
 }

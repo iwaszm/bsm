@@ -1,6 +1,11 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {effective,shouldShowHistory} from '../web/js/poststadionHistory.mjs'
+import {effective,shouldShowHistory,formatHistory} from '../web/js/poststadionHistory.mjs'
+test('compact signed history labels',()=>{
+ for(const [averageDelayMin,label] of [[3,'+3min'],[-2,'-2min'],[6,'+6min']]){
+   assert.equal(formatHistory({poststadionHistory:{averageDelayMin}}),label)
+ }
+})
 test('offline card expires without a network response',()=>{
  const d={measured:10,delay:180,plannedWhen:'A',when:'B'}
  assert.equal(effective(d,100000).when,'B')
