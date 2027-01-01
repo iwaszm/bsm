@@ -14,7 +14,7 @@
 
 Für den 4. bis 8. Januar 2027 wurden zwischen 06 und 20 Uhr pro Tag, Linie und Richtung die Abstände aufeinanderfolgender planmäßiger Abfahrten ermittelt. Bahnsteige mit derselben Berliner Haltestellennummer wurden zusammengefasst. Elf Stationen haben in diesem Fenster eine reguläre Buslinie und mindestens 90 % der Abstände betragen genau 20 Minuten. Mehrere Verkehrsmittel an einem Ort und Haltestellen in Fußweite können Alternativen bieten. Die Stichprobe ist keine repräsentative Messung ganzer Bezirke.
 
-In Mitte dient Poststadion mit 123 und 142 als Vergleich zum bisherigen System. Für die zwölf Stationen ergeben sich 5.440 Abfahrten im Prüffenster. Der Messpunkt Wirmerzeile auf der Linie 123 wird getrennt von Poststadion gezählt.
+In Mitte dient Poststadion mit 123 und 142 als Vergleich zum bisherigen System. Seit der [Auswahl vom 01.01.2027](haltestellen.md) ergeben sich für die zwölf Stationen 5.450 Abfahrten im Prüffenster. Der Messpunkt Wirmerzeile auf der Linie 123 wird getrennt von Poststadion gezählt.
 
 Seit dem 31.12.2026 ersetzt Sonnenscheinpfad (283) den Pilotstandort S Lichtenrade (743). In beiden Richtungen lagen Prognosen vor. 370 von 410 Abfahrtsabständen im Prüffenster betragen genau 20 Minuten. Die Tagesabfrage mit explizitem Datum enthält auch ausgeschiedene Standorte innerhalb der Aufbewahrungsfrist.
 

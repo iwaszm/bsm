@@ -100,12 +100,40 @@ test('community collector saves only its own near-stop samples, without R2',asyn
   assert.equal(db.prepare("select polls from community_health").get().polls,2)
 })
 
-test('pilot assets and district list agree after the 743 replacement',async()=>{
+test('pilot assets, districts and documented selection agree',async()=>{
  const pilot=await asset(env,'pilot')
  assert.deepEqual(Object.keys(pilot).sort(),Object.keys(sites).sort())
  assert.equal(pilot['900074701'],undefined)
  assert.deepEqual(sites['900067458'].lines,['283'])
  const routes=await asset(env,'routes')
+ assert.equal(new Set(Object.values(sites).map(s=>s.district)).size,12)
+ const rows=(await readFile('docs/haltestellen-2027-01.csv','utf8')).trim().split(/\r?\n/).slice(1).map(l=>l.split(';')).filter(r=>r[0]==='aktiv')
+ assert.equal(rows.length,13)
+ let total=0
+ const cal=await asset(env,'calendar')
+ for(const [id,site] of Object.entries(sites)){
+   const entries=rows.filter(r=>r[2]===id)
+   assert.deepEqual(entries.map(r=>r[6]).sort(),[...site.lines].sort())
+   assert.deepEqual([...new Set(pilot[id].map(v=>routes[v[5]][0]))].sort(),[...site.lines].sort())
+   for(const row of entries){
+     assert.deepEqual([row[1],row[3]],[site.district,site.name])
+     let n=0,exact=0
+     for(let day=4;day<=8;day++){
+       const prev=new Map()
+       for(const [sec,svc,,,,route,,dir] of pilot[id]){
+         if(sec<21600||sec>=72000||routes[route][0]!==row[6]||!active(cal[svc],'2027010'+day))continue
+         if(sec-prev.get(dir)===1200)exact++
+         prev.set(dir,sec)
+         n++
+       }
+       assert.equal(prev.size,2)
+     }
+     assert.deepEqual([n,n-10,exact],row.slice(7,10).map(Number))
+     if(id!=='900002256')assert.ok(exact/(n-10)>=0.9)
+     total+=n
+   }
+ }
+ assert.equal(total,5450)
  assert.ok(pilot['900067458'].every(row=>routes[row[5]][0]==='283'))
  assert.equal(new Set(pilot['900067458'].map(row=>row[7])).size,2)
 })

@@ -42,18 +42,18 @@
       "744"
     ]
   },
-  "900093252": {
-    "name": "Waldseeweg",
+  "900095154": {
+    "name": "Welzower Steig",
     "district": "Reinickendorf",
     "lines": [
-      "220"
+      "120"
     ]
   },
-  "900120523": {
-    "name": "Modersohnstr.",
+  "900120545": {
+    "name": "Tamara-Danz-Str.",
     "district": "Friedrichshain-Kreuzberg",
     "lines": [
-      "347"
+      "300"
     ]
   },
   "900135013": {
@@ -70,18 +70,18 @@
       "294"
     ]
   },
-  "900171526": {
-    "name": "Bentschener Weg",
+  "900175559": {
+    "name": "Ohserring",
     "district": "Marzahn-Hellersdorf",
     "lines": [
-      "192"
+      "197"
     ]
   },
-  "900180021": {
-    "name": "Köpenicker Str./Innovationspark",
+  "900180530": {
+    "name": "Hoernlestr.",
     "district": "Treptow-Köpenick",
     "lines": [
-      "190"
+      "X69"
     ]
   }
 }

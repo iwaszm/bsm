@@ -3,8 +3,20 @@ import assert from 'node:assert/strict'
 import {DatabaseSync} from 'node:sqlite'
 import {readFileSync} from 'node:fs'
 import {favorites} from '../workers/favorites.js'
-import {addDefaults,initialState,reconcile} from '../web/js/favorites.js'
+import {addDefaults,initialState,reconcile,migratePresets} from '../web/js/favorites.js'
 const db = new DatabaseSync(':memory:')
+test('pilot changes keep personal choices, dismissed presets and statistics intact',()=>{
+  const pilot=Object.entries(JSON.parse(readFileSync('config/stations.json','utf8'))).map(([id,s])=>({id,...s}))
+  const list=[{id:'900175559',name:'Mine'},{id:'900120523',name:'Old personal'},
+    {id:'900093252',preset:true},{id:'900171526',preset:true}]
+  assert.equal(migratePresets(list,[]),list)
+  const next=migratePresets(list,pilot)
+  assert.deepEqual(next.map(s=>s.id),['900175559','900120523','900095154'])
+  assert.equal(next[0],list[0])
+  assert.equal(next[2].preset,true)
+  assert.deepEqual(initialState(next),initialState(list))
+  assert.deepEqual(migratePresets(next,pilot),next)
+})
 db.exec(readFileSync('db/favorites.sql','utf8'))
 const origin='http://127.0.0.1:3000'
 const env={FAVORITE_ORIGIN:origin,DB:{prepare:q=>({bind:(...args)=>()=>db.prepare(q).run(...args)}),batch:ops=>ops.forEach(fn=>fn())}}

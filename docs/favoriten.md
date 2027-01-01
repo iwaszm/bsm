@@ -4,6 +4,8 @@ Die öffentliche Website speichert die Favoritenliste unter `bvg_fav_stations` i
 
 Die zwölf Haltestellen der Bezirke werden einmalig hinter den eigenen Favoriten ergänzt. Bereits vorhandene Stationen werden nicht doppelt hinzugefügt. Entfernte Einträge bleiben nach einem Neustart entfernt. Automatisch hinzugefügte Haltestellen zählen nicht zur Statistik. Erst nach Entfernen und erneutem manuellen Speichern gelten sie als eigene Favoriten.
 
+Bei der Umstellung vom 01.01.2027 ersetzt die App nur noch vorhandene, automatisch angelegte Einträge der vier gewechselten Bezirke. Persönliche Favoriten bleiben erhalten. Ist das neue Ziel bereits gespeichert, entfällt der alte Vorgabeeintrag. Wurde die Vorgabe gelöscht, wird kein Ersatz hinzugefügt.
+
 ## Statistik im lokalen Test
 
 Die Statistik ist auf die lokale Testumgebung beschränkt. Es gibt keine öffentliche Abfrage der Zahlen. Im Test ist die Statistik bei aktivierter Testkonfiguration standardmäßig eingeschaltet. Frühere Favoriten werden nur nach ausdrücklicher Bestätigung übernommen. Die Entscheidung lässt sich in den Einstellungen erneut aufrufen. Ablehnen schließt alte Favoriten auch nach erneutem Einschalten aus. Eine spätere bewusste Neuanlage zählt als neuer Favorit.

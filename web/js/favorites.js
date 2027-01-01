@@ -20,6 +20,23 @@ export function addDefaults(list,pilot){
     list.push({...s,preset:true})
   }
 }
+// Only replace presets still present. A missing preset was dismissed by the user.
+const changes202701={
+  '900093252':'900095154','900120523':'900120545',
+  '900171526':'900175559','900180021':'900180530'
+}
+export function migratePresets(list,pilot){
+  const targets=new Map(pilot.map(s=>[s.id,s]))
+  if(!Object.values(changes202701).every(id=>targets.has(id)))return list
+  const known=new Set(list.map(s=>s.id))
+  return list.flatMap(s=>{
+    const id=s.preset&&changes202701[s.id]
+    if(!id)return [s]
+    if(known.has(id))return []
+    known.add(id)
+    return [{...targets.get(id),preset:true}]
+  })
+}
 export function initialState(stars){
   stars=stars.filter(s=>!s.preset)
   return {enabled:true,legacy:stars.map(s=>s.id),prompt:stars.length>0,entries:{}}
@@ -62,9 +79,11 @@ export function favoriteController(stars,ui){
   function seed(pilot){
     if(!Array.isArray(pilot)||!pilot.length||pilot.some(s=>!/^\d{9}$/.test(s?.id)||!s.name))return
     return lock(()=>{
-      if(localStorage.getItem(seededKey))return
-      const list=readStars()
-      addDefaults(list,pilot)
+      const current=readStars()
+      const seeded=localStorage.getItem(seededKey)
+      const list=seeded?migratePresets(current,pilot):current
+      if(seeded&&current.length===list.length&&current.every((s,i)=>s===list[i]))return
+      if(!seeded)addDefaults(list,pilot)
       localStorage.setItem(listKey,JSON.stringify(list))
       localStorage.setItem(seededKey,'1')
       stars.value=list

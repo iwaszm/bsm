@@ -28,6 +28,7 @@ Der Worker stellt die API lokal unter Port 8787 bereit. In einer zweiten Konsole
 - [Daten, Verfahren und Grenzen](docs/methodik.md)
 - [Betrieb und Tests](docs/betrieb.md)
 - [Auswahl der zwölf Haltestellen](config/stations.json)
+- [Begründung je Bezirk, Fahrplandaten und Quellen](docs/haltestellen.md)
 - [VBB-Fahrplanversion](https://bsm-berlin26.zhangmeng43.workers.dev/api/version)
 
 ## Herkunft und Lizenz
