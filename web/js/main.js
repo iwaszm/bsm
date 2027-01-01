@@ -360,7 +360,20 @@ import { shouldShowHistory, formatHistory, effective } from './poststadionHistor
 
           clockTimer = setInterval(() => { now.value = new Date(); currentTime.value = berlinClock(); }, 1000);
 
-          pins = favoriteLayer(map, selectStation, async id => {
+          pins = favoriteLayer(map, station => {
+            selectStation(station);
+            // The mobile sheet overlays the map. Leave room for the stop label.
+            const marker = stationMarkers.find(m=>m.favoriteStation.id===station.id);
+            if (!marker || window.innerWidth>=768) return;
+            const version=routeVersion;
+            setTimeout(()=>{
+              if (!map.hasLayer(marker) || infoState.value!==1 || routeVersion!==version || !sidebarRef.value) return;
+              const inset=sidebarRef.value.getBoundingClientRect().bottom - map.getContainer().getBoundingClientRect().top;
+              if (map.getSize().y > inset+100) map.panInside(marker.getLatLng(), {
+                paddingTopLeft:[16,Math.ceil(inset)+80],paddingBottomRight:[16,16],animate:false
+              });
+            },380);
+          }, async id => {
             const res = await axios.get('/api/locations',{params:{query:id}});
             return res.data.find(s=>s.id===id)?.location;
           });
