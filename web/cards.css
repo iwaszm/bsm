@@ -1,0 +1,71 @@
+.bus-card { background-color: var(--bg-card); margin-bottom: 8px; border-radius: 6px; padding: 0; transition: all 0.2s ease; border-left: 4px solid #666; overflow: hidden; box-shadow: 0 1px 3px rgba(0,0,0,0.1); }
+    .bus-card:hover { background-color: var(--hover-bg); }
+    .bus-card.cancelled { opacity: 0.65; border-left-color: var(--text-muted) !important; }
+    .bus-card.cancelled .dest-text, .bus-card.cancelled .line-badge { text-decoration: line-through; color: var(--text-muted); }
+    .bus-card.cancelled .line-badge { background-color: var(--text-muted) !important; color: #fff !important; }
+    .cancel-text { color: #ff5555; font-weight: bold; font-size: 13px; text-transform: none; letter-spacing: 0.5px; }
+
+    .font-large .bus-card .card-header { padding: 12px 14px; }
+    .font-large .dest-text { font-size: 15px; }
+    .font-large .time-large { font-size: 28px; }
+
+    .card-header { padding: 10px 12px; cursor: pointer; display: flex; justify-content: space-between; align-items: center; }
+    .card-info-left { flex: 1; min-width: 0; display: flex; flex-direction: column; margin-right: 10px; }
+    .card-time-right { display: flex; align-items: center; justify-content: flex-end; flex-shrink: 0; white-space: nowrap; min-width: 85px; }
+    .bus-card.departed { opacity: 0.5; filter: grayscale(1); }
+
+    .product-bus { border-left-color: #A5027D; }
+    .product-tram { border-left-color: #CC0000; }
+    .product-subway { border-left-color: var(--ubahn-blue); }
+    .product-suburban { border-left-color: #008D4F; }
+    .product-regional { border-left-color: var(--db-red); }
+    .product-express { border-left-color: #cccccc; }
+
+    /* Animations for Status Dots */
+    @keyframes breathe-green { 0% { box-shadow: 0 0 0 0 rgba(77, 255, 77, 0.6); } 70% { box-shadow: 0 0 0 5px rgba(77, 255, 77, 0); } 100% { box-shadow: 0 0 0 0 rgba(77, 255, 77, 0); } }
+    @keyframes breathe-orange { 0% { box-shadow: 0 0 0 0 rgba(255, 170, 0, 0.6); } 70% { box-shadow: 0 0 0 5px rgba(255, 170, 0, 0); } 100% { box-shadow: 0 0 0 0 rgba(255, 170, 0, 0); } }
+    @keyframes breathe-red { 0% { box-shadow: 0 0 0 0 rgba(255, 51, 51, 0.6); } 70% { box-shadow: 0 0 0 5px rgba(255, 51, 51, 0); } 100% { box-shadow: 0 0 0 0 rgba(255, 51, 51, 0); } }
+
+    .status-dot { width: 6px; height: 6px; border-radius: 50%; margin-left: 8px; flex-shrink: 0; display: inline-block; }
+    .status-green { background-color: #4dff4d; animation: breathe-green 2s infinite; }
+    .status-orange { background-color: #ffaa00; animation: breathe-orange 2s infinite; }
+    .status-red { background-color: #ff3333; animation: breathe-red 2s infinite; }
+    .status-static { background-color: #888; }
+    .status-cancel { background-color: #777; border: 1px solid #555; }
+
+    .line-badge {
+      border: 0; cursor: pointer;
+      display: inline-flex; align-items: center; justify-content: center;
+      flex: 0 0 auto; min-width: 58px; min-height: 36px; margin-right: 10px;
+      padding: 2px 6px; border-radius: 5px; background: #fff; color: #000;
+      font: 700 22px/1 'Red Hat Mono', monospace; letter-spacing: -0.5px;
+      white-space: nowrap; font-variant-numeric: tabular-nums;
+    }
+    .line-badge[aria-pressed="true"], .line-badge:focus-visible {
+      outline: 2px solid var(--text-main); outline-offset: 2px;
+    }
+    .font-large .line-badge { font-size: 25px; min-height: 40px; }
+    .card-header .line-badge.long-line { font-size: 16px; }
+    .product-subway .line-badge { background-color: var(--ubahn-blue); color: white; }
+    .product-suburban .line-badge { background-color: #008D4F; color: white; }
+    .product-tram .line-badge { background-color: #CC0000; color: white; }
+    .product-bus .line-badge { background-color: #A5027D; color: white; }
+    .product-regional .line-badge { background-color: var(--db-red); color: white; }
+    .product-express .line-badge { background-color: var(--ice-bg); color: var(--ice-text); border: 1px solid var(--ice-border); }
+
+    .dest-text { font-size: 13px; color: var(--text-main); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; transition: color 0.3s; }
+    body.light-mode .dest-text { font-weight: 600; }
+
+    .time-large { font-family: 'Red Hat Mono', monospace; font-feature-settings: "tnum"; letter-spacing: -0.5px; font-size: 24px; font-weight: bold; color: var(--text-main); line-height: 1.2; }
+    .time-unit { font-size: .54em; font-weight: 500; letter-spacing: 0; }
+    .card-sub-info { min-height: 14px; }
+    .card-sub-info .station-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+    .card-sub-info .platform { flex-shrink: 0; }
+    .prediction-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      flex-shrink: 0;
+      text-transform: none;
+    }
+    .prediction-chip i { font-size: 9px; flex-shrink: 0; }

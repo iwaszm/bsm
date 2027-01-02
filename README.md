@@ -8,6 +8,8 @@ Wie verlässlich ist die nächste Abfahrt, wenn der Bus nur alle 20 Minuten komm
 
 [Favoriten, Datenschutz und lokaler Test der Statistik](docs/favoriten.md)
 
+[Daueranzeige für Kindle, Tablet und TV einrichten](docs/display.md)
+
 ## Reproduzieren
 
 Node.js 22.20 oder neuer, Python 3.12 und npm. Im Projektverzeichnis ausführen.

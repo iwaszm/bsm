@@ -1,4 +1,6 @@
 import {favorites} from './favorites.js'
+import {display} from './display.js'
+import {displaySchedule} from './displaySchedule.js'
 import {stopTimes} from './stopTimes.js'
 import {departures,match,scheduleRows} from './community.js'
 import {asset,collect,live,histories,sites,community,table} from './data.js'
@@ -20,21 +22,32 @@ async function locations(env,path,q){
   return json(list.filter(s=>fold(s.name).includes(key)||s.id===key)
     .sort((a,b)=>Number(b.id===key)-Number(a.id===key)||Object.keys(b.products).length-Object.keys(a.products).length||fold(a.name).indexOf(key)-fold(b.name).indexOf(key)||a.name.length-b.name.length).slice(0,10))
 }
-export async function board(env,sid,now,duration,issues=[]){
-  const [shard,cal,routes]=await Promise.all([asset(env,'board'+(Number(sid)%512)),asset(env,'calendar'),asset(env,'routes')])
-  if(!shard[sid])return []
-  const days=calendarDays(cal,now)
+export async function board(env,sid,now,duration,issues=[],forDisplay=false){
+  let schedule,days,routes
+  if(forDisplay){
+    const data=await displaySchedule(env,sid,now)
+    schedule=data.schedule
+    days=data.days
+    routes=data.routes
+  }else{
+    const [shard,cal,lines]=await Promise.all([asset(env,'board'+(Number(sid)%512)),asset(env,'calendar'),asset(env,'routes')])
+    schedule=shard[sid]
+    days=calendarDays(cal,now)
+    routes=lines
+  }
+  if(!schedule)return []
   const refs=new Map()
   let rt,source
   if(community(env)){
     const clock=()=>Math.floor(Date.now()/1000)
     source=await departures(sid,Math.max(60,Math.ceil(duration/60)*60),clock,issues)
     now=clock()
-    rt=match(scheduleRows(shard[sid],days,routes,now,duration*60),sid,source,refs)
+    rt=match(scheduleRows(schedule,days,routes,now,duration*60),sid,source,refs)
   }else rt=await live(env,sid,now)
-  const rows=events(shard[sid],days,routes,rt,now,duration*60)
+  const rows=events(schedule,days,routes,rt,now,duration*60)
   try{await histories(env,sid,rows)}catch(e){console.error('history',e.message)}
-  return rows.map(r=>({tripId:r.key,liveTrip:refs.get(r.key+'_'+r.seq),plannedWhen:iso(r.planned),when:iso(r.when),direction:r.head,platform:r.platform,
+  return rows.map(r=>({tripId:r.key,liveTrip:forDisplay?undefined:refs.get(r.key+'_'+r.seq),plannedWhen:iso(r.planned),when:iso(r.when),direction:r.head,platform:r.platform,
+    ...(forDisplay?{seq:r.seq}:{}),
     line:{name:r.line,product:r.product},delay:r.delay,cancelled:r.status==='cancelled',measured:r.measured,source:r.measured?(source?.host||"gtfs-rt"):"schedule",
     poststadionHistory:r.history?{...r.history,expiresAt:(now+300)*1000}:null}))
 }
@@ -88,6 +101,7 @@ async function handle(request,env){
   const url=new URL(request.url),q=url.searchParams,path=url.pathname.replace(/^\/api\//,'/')
   if(path==='/favorites'||path==='/favorites/config')return favorites(request,env,()=>asset(env,'stations'))
   if(request.method!=='GET')return json({},405)
+  if(path==='/display')return display(request,env,q,board,locations)
   const now=Math.floor(Date.now()/1000)
   if(path==='/stop-times')return json(await stopTimes(q.get('provider'),q.get('id')))
   if(path==='/version')return env.ASSETS.fetch('https://static.local/version.json')
@@ -117,5 +131,9 @@ async function handle(request,env){
 }
 export default {
   async fetch(req,env){try{return await handle(req,env)}catch(e){console.error(e.message);return json({error:'Service unavailable'},503)}},
-  scheduled(event,env,ctx){ctx.waitUntil(collect(env))}
+  scheduled(event,env,ctx){
+    ctx.waitUntil(collect(env))
+    if(new Date(event.scheduledTime).getUTCMinutes()===0)
+      ctx.waitUntil(env.DB.prepare('DELETE FROM display_cancel WHERE expires<?').bind(Math.floor(event.scheduledTime/1000)).run())
+  }
 }

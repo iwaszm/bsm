@@ -1,5 +1,6 @@
 {
   "rewrites": [
+    { "source": "/display", "destination": "https://bsm-berlin26.zhangmeng43.workers.dev/display" },
     {
       "source": "/api/:path*",
       "destination": "https://bsm-berlin26.zhangmeng43.workers.dev/api/:path*"
