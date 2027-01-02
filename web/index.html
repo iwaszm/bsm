@@ -1208,6 +1208,7 @@
                    <i class="fas fa-clock-rotate-left"></i>
                    {{ formatPredictionTime(dep) }}
                  </span>
+                 <span v-if="dep.endsHere" class="me-2">{{ currentLang === 'de' ? 'Fahrt endet hier' : 'Terminates here' }}</span>
                  <!-- Multi Station Mode: Show Station Name -->
                  <span v-if="watchedStations.length > 1" class="station-name me-2">
                      <i class="fas fa-map-marker-alt me-1" style="opacity: 0.7; font-size: 9px;"></i>{{ cleanName(dep.stationName) }}

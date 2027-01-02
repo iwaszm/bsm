@@ -3,7 +3,7 @@ import { favoriteController } from './favorites.js';
 import { withPredictions, formatStopTime, boardTime } from './stopTimes.js';
 import { validPoint, makeTrack, sample, routePoints, projectRoute } from './motion.js';
 import { translations, API_ENDPOINTS, PRODUCT_COLORS, DARK_TILES, LIGHT_TILES } from './constants.js';
-import { cleanName, escapeHtml, getBoundingBox } from './utils.js';
+import { boardRows, cleanName, escapeHtml, getBoundingBox } from './utils.js';
 import { createUiHandlers } from './ui.js';
 import { createStationHandlers } from './stations.js';
 import { shouldShowHistory, formatHistory, effective } from './poststadionHistory.mjs';
@@ -214,11 +214,11 @@ import { shouldShowHistory, formatHistory, effective } from './poststadionHistor
         let map, baseLayer;
         let routeLayer; // Layer for drawing vehicle routes
         let stationMarkers = [];
-        let stationCircles = [];
         const vehiclesById = new Map();
         let radarSnapshot = [];
         let expandedDeparture = null;
-        const stopDetailZoom = 14;
+        const detailZoom = 14;
+        const radarVisible = () => showMap.value && watchedStations.value.length > 0 && map?.getZoom() >= detailZoom;
         let animationId, zooming = false;
         let routeVersion = 0;
         const selectedVehicle = ref(null);
@@ -252,7 +252,7 @@ import { shouldShowHistory, formatHistory, effective } from './poststadionHistor
           quickFilter.value = null;
           startDeparturesLoop();
           stopRadar();
-          if (showMap.value && watchedStations.value.length) startRadarLoop();
+          syncRadar();
         }, { deep: true });
 
 
@@ -363,6 +363,8 @@ import { shouldShowHistory, formatHistory, effective } from './poststadionHistor
           map.on('zoomstart', () => { zooming = true; });
           map.on('zoomend', () => {
               zooming = false;
+              // Let any pending station change clear the previous snapshot first.
+              nextTick(syncRadar);
               updateStopVisibility();
               styleVehicles();
               for (const state of vehiclesById.values()) {
@@ -420,9 +422,7 @@ import { shouldShowHistory, formatHistory, effective } from './poststadionHistor
             clearRoute();
             if (!map) return;
             stationMarkers.forEach(m => map.removeLayer(m));
-            stationCircles.forEach(c => map.removeLayer(c));
             stationMarkers = [];
-            stationCircles = [];
 
             if (watchedStations.value.length === 0) {syncPins();return;}
 
@@ -450,18 +450,13 @@ import { shouldShowHistory, formatHistory, effective } from './poststadionHistor
                     marker.favoriteStation = station;
                     marker.originalIcon = stationIcon;
                     stationMarkers.push(marker);
-
-                    const circle = L.circle([lat, lon], {
-                        color: '#F0E400', fill: false, opacity: .33, interactive: false, radius: 2000, weight: 1.5, dashArray: '5, 10'
-                    }).addTo(map);
-                    stationCircles.push(circle);
                 }
             });
 
             syncPins();
             if (watchedStations.value.length === 1) {
                  const s = watchedStations.value[0];
-                 if(s.location) map.setView([s.location.latitude, s.location.longitude], 14);
+                 if(s.location) map.setView([s.location.latitude, s.location.longitude], detailZoom);
             } else {
                  map.fitBounds(bounds, { padding: [50, 50] });
             }
@@ -629,7 +624,7 @@ import { shouldShowHistory, formatHistory, effective } from './poststadionHistor
 
         function updateStopVisibility() {
             const pane = map.getPane('customRouteStopsPane');
-            const visible = map.getZoom() >= stopDetailZoom;
+            const visible = map.getZoom() >= detailZoom;
             pane.style.display = visible ? '' : 'none';
             if (visible && activeRoute) {
                 for (const {node} of activeRoute.stops) node.getTooltip().update();
@@ -638,7 +633,7 @@ import { shouldShowHistory, formatHistory, effective } from './poststadionHistor
         }
 
         function layoutLabels() {
-            if (!activeRoute || zooming || map.getZoom() < stopDetailZoom) return;
+            if (!activeRoute || zooming || map.getZoom() < detailZoom) return;
             const view = map.getContainer().getBoundingClientRect();
             const zoom = map.getZoom();
             const occupied = Array.from(map.getContainer().querySelectorAll('.station-tooltip,.vehicle-popup,.vehicle-icon.selected,.vehicle-icon.numbered:not(.muted)'),
@@ -745,7 +740,7 @@ import { shouldShowHistory, formatHistory, effective } from './poststadionHistor
             if (!cached) return false;
             const parsed = JSON.parse(cached);
             if (!parsed || !Array.isArray(parsed.departures)) return false;
-            departuresRaw.value = parsed.departures.map(({ prediction, poststadionHistory, ...dep }) => dep);
+            departuresRaw.value = boardRows(parsed.departures.map(({ prediction, poststadionHistory, ...dep }) => dep));
             departuresIsStale.value = true;
             return true;
           } catch (e) {
@@ -809,9 +804,9 @@ import { shouldShowHistory, formatHistory, effective } from './poststadionHistor
             const results = responses.map((res, idx) => {
               const station = stations[idx];
               const deps = res.data.departures || [];
-              return deps.map(d => ({...d, stationName: station.name, stationId: String(station.id), uniqueId: d.tripId + '_' + station.id}));
+              return deps.map(d => ({...d, stationName: station.name, stationId: String(station.id)}));
             });
-            const allDeps = results.flat();
+            const allDeps = boardRows(results.flat());
             const staleFromProxy = responses.some(res => String(res.headers['x-proxy-cache'] || '').toUpperCase() === 'STALE');
             const fetchedHeader = responses.map(res => res.headers['x-proxy-fetched-at']).filter(Boolean).sort()[0];
             const fetchedAt = fetchedHeader ? new Date(fetchedHeader) : new Date();
@@ -940,7 +935,7 @@ import { shouldShowHistory, formatHistory, effective } from './poststadionHistor
 
 
         const fetchRadar = async () => {
-            if (!showMap.value || watchedStations.value.length === 0) return;
+            if (!radarVisible()) return;
 
             if (radarAbortController) { radarAbortController.abort(); }
             radarAbortController = new AbortController();
@@ -978,7 +973,7 @@ import { shouldShowHistory, formatHistory, effective } from './poststadionHistor
                 radarError.value = false;
                 radarFailureCount = 0;
 
-                if (showMap.value) updateVehicleMarkers(combinedVehicles);
+                if (radarVisible()) updateVehicleMarkers(combinedVehicles);
             } catch (e) {
                 if (signal.aborted || axios.isCancel(e)) return;
                 radarFailureCount += 1;
@@ -1093,14 +1088,31 @@ import { shouldShowHistory, formatHistory, effective } from './poststadionHistor
             updateVehicleMarkers([]);
         }
 
-        watch(showMap, visible => {
-            stopRadar();
-            if (visible) startRadarLoop();
-        });
+        function syncRadar() {
+            if (!radarVisible()) {
+                // Keep only the last sample for a quick zoom back into the same station.
+                const snapshot = radarSnapshot;
+                stopRadar();
+                radarSnapshot = snapshot;
+                return;
+            }
+            if (radarInterval != null) return;
+            const remaining = radarSnapshot.length ? 30000 - (performance.now() - radarSnapshot[0].sampleTime) : 0;
+            if (remaining > 0) {
+                isRadarActive.value = true;
+                updateVehicleMarkers(radarSnapshot);
+                radarInterval = setTimeout(startRadarLoop, remaining);
+            } else {
+                radarSnapshot = [];
+                startRadarLoop();
+            }
+        }
+
+        watch(showMap, syncRadar);
 
         const startRadarLoop = () => {
             if (radarInterval) clearTimeout(radarInterval);
-            if(!watchedStations.value.length)return;
+            if (!radarVisible()) return stopRadar();
             radarInterval=-1;
             const started = performance.now();
             const request = fetchRadar();
@@ -1177,7 +1189,7 @@ import { shouldShowHistory, formatHistory, effective } from './poststadionHistor
                 isTripLoading.value = false;
                 if (!selectedVehicle.value) clearRoute();
             }
-            updateVehicleMarkers(radarSnapshot);
+            if (radarVisible()) updateVehicleMarkers(radarSnapshot);
         }, { deep: true });
 
         const departures = computed(() => {
@@ -1297,8 +1309,6 @@ import { shouldShowHistory, formatHistory, effective } from './poststadionHistor
           if (map) {
               stationMarkers.forEach(m => map.removeLayer(m));
               stationMarkers = [];
-              stationCircles.forEach(c => map.removeLayer(c));
-              stationCircles = [];
           }
           isRadarActive.value = false;
         };
