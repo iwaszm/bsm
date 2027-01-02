@@ -504,11 +504,15 @@
     .status-cancel { background-color: #777; border: 1px solid #555; }
 
     .line-badge {
+      border: 0; cursor: pointer;
       display: inline-flex; align-items: center; justify-content: center;
       flex: 0 0 auto; min-width: 58px; min-height: 36px; margin-right: 10px;
       padding: 2px 6px; border-radius: 5px; background: #fff; color: #000;
       font: 700 22px/1 'Red Hat Mono', monospace; letter-spacing: -0.5px;
       white-space: nowrap; font-variant-numeric: tabular-nums;
+    }
+    .line-badge[aria-pressed="true"], .line-badge:focus-visible {
+      outline: 2px solid var(--text-main); outline-offset: 2px;
     }
     .font-large .line-badge { font-size: 25px; min-height: 40px; }
     .card-header .line-badge.long-line { font-size: 16px; }
@@ -988,6 +992,10 @@
                          </button>
                     </div>
 
+                    <button v-if="quickFilter" class="terminal-chip mb-2" style="font-size:13px;padding:5px 10px"
+                            @click="quickFilter = null" :title="t.reset">
+                      {{ quickFilter.name }} {{ quickFilter.direction ? '→ ' + quickFilter.direction : '' }} ×
+                    </button>
                     <div class="line-filter-list">
                         <div
                           v-for="lineName in filteredLineList"
@@ -1116,6 +1124,9 @@
 
         <div v-else-if="departures.length === 0 && !loading && watchedStations.length > 0" class="text-center py-4 text-muted">
            <small>{{ departuresError ? departureErrorText : t.noDepartures.replace('{t}', duration) }}</small>
+           <div v-if="quickFilter" class="mt-2">
+             <button class="line-badge" @click="quickFilter = null">{{ quickFilter.name }} × {{ t.reset }}</button>
+           </div>
         </div>
 
         <div v-if="departures.length && (departuresIsStale || departuresError)" class="text-center small px-2 pb-2" style="color:#ffaa00" role="status">
@@ -1182,7 +1193,9 @@
           ]"
         >
           <div class="card-header" role="button" tabindex="0" @keydown.enter="toggleTrip(dep)" @keydown.space.prevent="toggleTrip(dep)" @click="toggleTrip(dep)">
-            <span class="line-badge" :class="{ 'long-line': dep.line.name?.length > 3 }">{{ dep.line.name }}</span>
+            <button type="button" class="line-badge" :class="{ 'long-line': dep.line.name?.length > 3 }"
+                    :aria-pressed="!!quickFilter" :title="'Filter · ' + dep.line.name + ' → ' + cleanName(dep.direction)"
+                    @keydown.stop @click.stop="toggleQuickFilter(dep)">{{ dep.line.name }}</button>
             <div class="card-info-left">
               <div class="dest-text" :title="cleanName(dep.direction)">{{ cleanName(dep.direction) }}</div>
               <div class="d-flex align-items-center mt-1 card-sub-info" style="font-size: 11px; color: var(--text-muted); line-height: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">

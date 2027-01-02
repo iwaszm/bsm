@@ -179,6 +179,12 @@ import { shouldShowHistory, formatHistory, effective } from './poststadionHistor
         const departuresRaw = ref([]);
 
         const excludedLines = ref(new Set());
+        const quickFilter = ref(null);
+        const toggleQuickFilter = ({ line, direction }) => {
+          quickFilter.value = quickFilter.value ? null : {
+            product: vehicleType(line.product), name: line.name, direction: cleanName(direction).trim()
+          };
+        };
 
         // Terminal filter (only enabled when the line list is small)
         // Structure: { [lineName]: { [terminalName]: true } } where true means excluded
@@ -211,7 +217,7 @@ import { shouldShowHistory, formatHistory, effective } from './poststadionHistor
         let stationCircles = [];
         const vehiclesById = new Map();
         let radarSnapshot = [];
-        let expandedProduct = null;
+        let expandedDeparture = null;
         const stopDetailZoom = 14;
         let animationId, zooming = false;
         let routeVersion = 0;
@@ -220,15 +226,6 @@ import { shouldShowHistory, formatHistory, effective } from './poststadionHistor
         let activeRoute = null;
         let lastProgressUpdate = 0;
         watch(departuresRaw, styleVehicles);
-        watch(activeFilters, () => {
-            if (expandedTripId.value && !isTypeActive(expandedProduct)) {
-                expandedTripId.value = null;
-                currentTripStopovers.value = [];
-                isTripLoading.value = false;
-                if (!selectedVehicle.value) clearRoute();
-            }
-            updateVehicleMarkers(radarSnapshot);
-        });
         const tripCache = new Map();
         let radarInterval;
         let radarFailureCount = 0;
@@ -252,6 +249,7 @@ import { shouldShowHistory, formatHistory, effective } from './poststadionHistor
         };
 
         watch(watchedStations, () => {
+          quickFilter.value = null;
           startDeparturesLoop();
           stopRadar();
           if (showMap.value && watchedStations.value.length) startRadarLoop();
@@ -500,7 +498,7 @@ import { shouldShowHistory, formatHistory, effective } from './poststadionHistor
         const toggleTrip = async (dep) => {
             const version = clearRoute();
             const id = dep.tripId;
-            expandedProduct = dep.line.product;
+            expandedDeparture = dep;
             expandedTripId.value = expandedTripId.value === id ? null : id;
             currentTripStopovers.value = [];
             stopoverLimit.value = 5;
@@ -1037,9 +1035,8 @@ import { shouldShowHistory, formatHistory, effective } from './poststadionHistor
             const ids = new Set();
             const now = performance.now();
             for (const v of vehicles) {
-                if (!validPoint(v.location) || !v.line) continue;
+                if (!validPoint(v.location) || !matchesFilters(v)) continue;
                 const product = vehicleType(v.line.product);
-                if (!isTypeActive(product)) continue;
                 const id = v.tripId;
                 ids.add(id);
                 // Filter toggles reuse the last sample without restarting other vehicles.
@@ -1133,7 +1130,7 @@ import { shouldShowHistory, formatHistory, effective } from './poststadionHistor
             if (p === 'express') return;
 
             const lineName = d.line.name;
-            const terminal = (d.direction || '').trim();
+            const terminal = cleanName(d.direction).trim();
             if (!terminal) return;
 
             if (!tmp[lineName]) tmp[lineName] = new Set();
@@ -1164,21 +1161,29 @@ import { shouldShowHistory, formatHistory, effective } from './poststadionHistor
           terminalExclusions.value = next;
         };
 
+        function matchesFilters({ line, direction }) {
+          if (!line || !isTypeActive(line.product) || excludedLines.value.has(line.name)) return false;
+          const terminal = cleanName(direction).trim();
+          if (terminalFilterEnabled.value && isTerminalExcluded(line.name, terminal)) return false;
+          const selected = quickFilter.value;
+          return !selected || (vehicleType(line.product) === selected.product &&
+            line.name === selected.name && terminal === selected.direction);
+        }
+
+        watch([activeFilters, excludedLines, terminalExclusions, isTerminalFilterActive, quickFilter], () => {
+            if (expandedTripId.value && !matchesFilters(expandedDeparture)) {
+                expandedTripId.value = null;
+                currentTripStopovers.value = [];
+                isTripLoading.value = false;
+                if (!selectedVehicle.value) clearRoute();
+            }
+            updateVehicleMarkers(radarSnapshot);
+        }, { deep: true });
+
         const departures = computed(() => {
           return departuresRaw.value
+            .filter(matchesFilters)
             .map(d => effective(d, now.value.getTime()))
-            .filter(d => isTypeActive(d.line.product))
-            .filter(d => {
-                if (excludedLines.value.has(d.line.name)) return false;
-                return true;
-            })
-            .filter(d => {
-                if (!terminalFilterEnabled.value) return true;
-                const lineName = d.line && d.line.name;
-                const terminal = (d.direction || '').trim();
-                if (!lineName || !terminal) return true;
-                return !isTerminalExcluded(lineName, terminal);
-            })
             .filter(d => {
                const time = d.when || d.plannedWhen;
                return (new Date(time) - now.value) >= -30000;
@@ -1218,6 +1223,7 @@ import { shouldShowHistory, formatHistory, effective } from './poststadionHistor
 
         const hasLineFilterChanges = computed(() => {
           return (
+            quickFilter.value !== null ||
             activeFilters.value.length !== vehicleTypes.length ||
             excludedLines.value.size > 0 ||
             Object.keys(terminalExclusions.value || {}).length > 0 ||
@@ -1226,6 +1232,7 @@ import { shouldShowHistory, formatHistory, effective } from './poststadionHistor
         });
 
         const resetLineFilters = () => {
+            quickFilter.value = null;
             activeFilters.value = [...vehicleTypes];
             excludedLines.value.clear();
             terminalExclusions.value = {};
@@ -1314,6 +1321,7 @@ import { shouldShowHistory, formatHistory, effective } from './poststadionHistor
           infoState, toggleInfoState, infoStateClass, sidebarMobileClass, toggleIcon,
           showSettings, setStation, clearStation, watchedStations,
           filteredLineList, toggleLineExclusion, excludedLines, resetLineFilters, hasLineFilterChanges,
+          quickFilter, toggleQuickFilter,
           isTerminalFilterActive, terminalFilterEnabled, terminalsByLine, isTerminalExcluded, toggleTerminalExclusion,
           station1, station2, s1Query, s2Query, s1Results, s2Results, onS1Input, onS2Input,
           showMap, toggleMap, resetStations,
